@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en-GB"><head><meta charset="utf-8">
+<title>Colour garage</title>
+<meta name="claude:search" content="Colour garage is a gentle colour-matching game for toddlers. Drag each vehicle, such as a red fire engine, yellow digger or green tractor, to the garage with the same colour door. The door rolls up and the car parks. Five short rounds with animal drivers, then night falls and everyone sleeps. A bright cartoon car park sorting game.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<style>@font-face{font-family:"Baloo 2";font-weight:400 800;font-display:block;src:url(baloo2.woff2) format("woff2")}</style>
+<style>
+:root{color-scheme:light}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none;background:#86d3f5;color:#17324d;font:600 17px/1.4 "Baloo 2",ui-rounded,system-ui,sans-serif;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:none}
+svg{display:block}#s{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
+.pal{cursor:grab}.pal:focus-visible,button:focus-visible{outline:4px solid #17324d;outline-offset:4px}
+.shut{display:none}.night .open{display:none}.night .shut{display:inline}
+#start{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;padding:max(5vh,14px) 20px 20px;text-align:center;pointer-events:none}
+#start *{pointer-events:auto}
+h1{font-size:min(40px,10vw);font-weight:800;line-height:1;margin:0 0 12px}
+button{font:inherit;border:0;cursor:pointer;touch-action:manipulation}
+#play{background:#17324d;color:#fff;font-size:26px;font-weight:800;padding:12px 44px;border-radius:40px;min-height:64px}
+#start p{position:absolute;bottom:14px;left:20px;right:20px;margin:0 auto;max-width:360px;background:#fff;border-radius:16px;padding:8px 14px;font-size:15px}
+#again{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);min-height:52px;padding:8px 24px;border-radius:30px;color:#fff;background:linear-gradient(90deg,#6b7fd0 50%,#33448a 50%) 100% 0/200% 100%;white-space:nowrap}
+#again.hold{background-position:0 0;transition:background-position 2s linear}
+[hidden]{display:none!important}
+</style></head><body>
+<svg id="s" role="application" aria-label="Colour garage game. Drag each car to the garage of the same colour."><g id="bg"></g><g id="bld"></g><g id="front"></g><g id="cars"></g><g id="top"></g></svg>
+<div id="start"><h1>Colour garage</h1><button id="play">Play</button><p>Grown-ups: drag each car to the garage of the same colour. Five rounds, then bedtime.</p></div>
+<button id="again" hidden>Grown-ups: hold to play again</button>
+<script>
+{
+const $=i=>document.getElementById(i),svg=$('s'),NS='http://www.w3.org/2000/svg';
+const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const g=(html,parent)=>{const e=document.createElementNS(NS,'g');e.innerHTML=html;parent&&parent.append(e);return e};
+const at=(e,x,y,s=1,r=0)=>e.setAttribute('transform',`translate(${x} ${y}) rotate(${r}) scale(${s})`);
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+const ease=t=>t<.5?2*t*t:1-2*(1-t)*(1-t);
+const tween=(ms,fn,e=ease)=>new Promise(r=>{const t0=performance.now();const f=t=>{const k=Math.min(1,Math.max(0,(t-t0)/ms));fn(e(k));k<1?requestAnimationFrame(f):r()};requestAnimationFrame(f)});
+
+/* ---------- sound ---------- */
+let ac;
+const note=(f,d=.2,when=0,type='sine',v=.18,to)=>{if(!ac)return;const t=ac.currentTime+when,o=ac.createOscillator(),a=ac.createGain();o.type=type;o.frequency.setValueAtTime(f,t);if(to)o.frequency.exponentialRampToValueAtTime(to,t+d);a.gain.setValueAtTime(.0001,t);a.gain.exponentialRampToValueAtTime(v,t+.015);a.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(a).connect(ac.destination);o.start(t);o.stop(t+d+.05)};
+const say=t=>{try{const y=window.speechSynthesis;if(!y)return;y.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='en-GB';u.rate=.85;u.pitch=1.15;const v=(l=>l.find(v=>v.localService&&v.lang.replace('_','-')==='en-GB')||(navigator.onLine?l.find(v=>v.lang.replace('_','-')==='en-GB'):l.find(v=>v.localService&&/^en/.test(v.lang))))(y.getVoices());if(v)u.voice=v;y.speak(u)}catch(e){}};
+
+/* ---------- animals ---------- */
+const A={
+ bear:{n:'Bear',z:'Grrr!',c:'#a5683a',i:'#e9bd8c',j:'#ffcf33',e:'round',m:1},
+ pig:{n:'Pig',z:'Oink oink!',c:'#ff9fb5',i:'#f4738f',j:'#3f8fe0',e:'point',snout:1},
+ cow:{n:'Cow',z:'Moo!',c:'#fffaf0',i:'#ffb9b0',j:'#3aa557',e:'side',ec:'#4a3a35',horn:1,patch:1,m:1},
+ sheep:{n:'Sheep',z:'Baa!',c:'#5a4a4a',i:'#7a6666',j:'#fff6e4',e:'side',wool:1,m:1,lt:1},
+ duck:{n:'Duck',z:'Quack quack!',c:'#ffd93b',i:'#ff8d1f',j:'#e8483f',bill:1},
+ cat:{n:'Cat',z:'Meow!',c:'#f59a3c',i:'#ffe0b8',j:'#7a55c7',e:'point',m:1,wh:1},
+ dog:{n:'Dog',z:'Woof woof!',c:'#e8c08a',i:'#fff1d9',j:'#e8483f',e:'flop',ec:'#8a5a34',m:1},
+ rabbit:{n:'Rabbit',z:'Hop hop!',c:'#d9d3dc',i:'#ffb8c8',j:'#2fb1a8',e:'long',m:1,mc:'#fff'},
+ lion:{n:'Lion',z:'Roar!',c:'#f8bf4b',i:'#ffe9b8',j:'#3f8fe0',e:'round',mane:1,m:1},
+ elephant:{n:'Elephant',z:'Toot toot!',c:'#93a8bd',i:'#d3a9b8',j:'#ffcf33',e:'big',trunk:1},
+ frog:{n:'Frog',z:'Ribbit!',c:'#5fbf4a',i:'#a9e48a',j:'#ff8d1f',frog:1},
+ panda:{n:'Panda',z:'Munch munch!',c:'#ffffff',i:'#33333b',j:'#e8483f',e:'round',ec:'#33333b',m:1,mc:'#fff',eye:1}
+};
+const two=f=>f(-1)+f(1);
+const draw=k=>{const a=A[k],ec=a.ec||a.c;let h='';
+ h+=`<path d="M-32 62V38Q-32 12 0 12T32 38V62Z" fill="${a.j}"/><path d="M12 14Q32 20 32 38V62H18V38Q18 22 12 14Z" fill="#000" opacity=".12"/>`;
+ h+=two(s=>`<ellipse cx="${s*15}" cy="62" rx="13" ry="7" fill="${a.c}"/>`);
+ if(a.wool)h+=[0,45,90,135,180,225,270,315].map(d=>`<circle cx="${28*Math.cos(d*Math.PI/180)}" cy="${-20+28*Math.sin(d*Math.PI/180)}" r="15" fill="#fff6e4"/>`).join('');
+ if(a.mane)h+=[...Array(12)].map((_,i)=>`<circle cx="${32*Math.cos(i*.5236)}" cy="${-18+32*Math.sin(i*.5236)}" r="12" fill="#c8641c"/>`).join('');
+ if(a.e=='round')h+=two(s=>`<circle cx="${s*26}" cy="-44" r="13" fill="${ec}"/><circle cx="${s*26}" cy="-43" r="7" fill="${a.ec?ec:a.i}"/>`);
+ if(a.e=='big')h+=two(s=>`<ellipse cx="${s*36}" cy="-22" rx="21" ry="26" fill="${ec}"/><ellipse cx="${s*37}" cy="-21" rx="13" ry="18" fill="${a.i}"/>`);
+ if(a.e=='point')h+=two(s=>`<path d="M${s*8} -46Q${s*24} -68 ${s*34} -62Q${s*38} -44 ${s*32} -28Z" fill="${ec}"/><path d="M${s*18} -46Q${s*26} -56 ${s*30} -55Q${s*32} -46 ${s*29} -36Z" fill="${a.i}"/>`);
+ if(a.e=='side')h+=two(s=>`<ellipse cx="${s*37}" cy="-28" rx="14" ry="8" transform="rotate(${s*18} ${s*37} -28)" fill="${ec}"/>`);
+ if(a.e=='long')h+=two(s=>`<ellipse cx="${s*14}" cy="-58" rx="9" ry="24" transform="rotate(${s*8} ${s*14} -58)" fill="${ec}"/><ellipse cx="${s*14}" cy="-57" rx="4.5" ry="17" transform="rotate(${s*8} ${s*14} -57)" fill="${a.i}"/>`);
+ if(a.horn)h+=two(s=>`<path d="M${s*12} -48Q${s*26} -50 ${s*24} -64Q${s*10} -62 ${s*8} -48Z" fill="#e6cf9c"/>`);
+ if(a.frog)h+=two(s=>`<circle cx="${s*17}" cy="-46" r="13" fill="${a.c}"/>`);
+ h+=`<ellipse cx="0" cy="-18" rx="${a.wool?25:34}" ry="${a.wool?28:32}" fill="${a.c}"/>`;
+ if(a.wool)h+=`<ellipse cx="0" cy="-44" rx="20" ry="10" fill="#fff6e4"/>`;
+ if(a.patch)h+=`<path d="M4 -49Q34 -46 33 -20Q22 -8 10 -20Q2 -34 4 -49Z" fill="#4a3a35"/>`;
+ if(a.eye)h+=two(s=>`<ellipse cx="${s*14}" cy="-22" rx="10" ry="12" transform="rotate(${s*25} ${s*14} -22)" fill="#33333b"/>`);
+ if(a.e=='flop')h+=two(s=>`<path d="M${s*16} -48Q${s*42} -52 ${s*42} -14Q${s*36} -2 ${s*28} -14Q${s*28} -34 ${s*16} -48Z" fill="${ec}"/>`);
+ if(a.m)h+=`<ellipse cx="0" cy="-6" rx="17" ry="13" fill="${a.mc||a.i}"/><ellipse cx="0" cy="-12" rx="6" ry="4.5" fill="#3a2a2a"/><path d="M-7 -4Q0 4 7 -4" fill="none" stroke="#3a2a2a" stroke-width="2.5" stroke-linecap="round"/>`;
+ if(a.snout)h+=`<ellipse cx="0" cy="-10" rx="15" ry="11" fill="${a.i}"/>${two(s=>`<ellipse cx="${s*5}" cy="-10" rx="2.6" ry="4" fill="#a83c58"/>`)}<path d="M-7 5Q0 10 7 5" fill="none" stroke="#a83c58" stroke-width="2.5" stroke-linecap="round"/>`;
+ if(a.bill)h+=`<path d="M-20 -10Q0 -22 20 -10Q14 4 0 4T-20 -10Z" fill="${a.i}"/><path d="M-17 -8Q0 -2 17 -8" fill="none" stroke="#c45f0c" stroke-width="2.5"/><path d="M-3 -49Q-10 -62 2 -62Q0 -56 8 -58Q8 -50 3 -49Z" fill="${a.c}"/>`;
+ if(a.trunk)h+=`<path d="M-9 -16Q0 -20 9 -16Q9 4 14 12Q22 16 22 8" fill="none" stroke="#7e94aa" stroke-width="3"/><path d="M-8 -14Q0 -18 8 -14Q8 6 18 8Q22 16 12 18Q-8 16 -8 -14Z" fill="#a4b7ca"/>`;
+ if(a.frog)h+=`<path d="M-20 -8Q0 10 20 -8" fill="none" stroke="#28662a" stroke-width="3.5" stroke-linecap="round"/>`;
+ if(a.wh)h+=two(s=>`<path d="M${s*18} -8L${s*38} -12M${s*18} -4L${s*38} -2" stroke="#8a4b12" stroke-width="2"/>`);
+ const ex=a.frog?17:13,ey=a.frog?-47:-26,w=a.lt||a.eye;
+ h+=two(s=>`<g class="open"><circle cx="${s*ex}" cy="${ey}" r="${w||a.frog||a.patch?7:6}" fill="${w||a.frog||a.patch?'#fff':'#2a2024'}"/><circle cx="${s*ex}" cy="${ey}" r="4.5" fill="#2a2024"/><circle cx="${s*ex+1.8}" cy="${ey-2}" r="1.8" fill="#fff"/></g><path class="shut" d="M${s*ex-6} ${ey}q6 6 12 0" fill="none" stroke="${w?'#fff':a.patch&&s>0?'#fff':'#2a2024'}" stroke-width="3" stroke-linecap="round"/>`);
+ h+=two(s=>`<circle cx="${s*24}" cy="-10" r="5" fill="#ff6f7d" opacity=".35"/>`);
+ return h};
+
+/* ---------- colours and vehicles ---------- */
+const C={red:['#e3342b','#ab1f18'],blue:['#2f78e0','#1d54a6'],yellow:['#ffc91f','#dc9d00'],green:['#35a853','#237a3a'],purple:['#8a5bd6','#6440a6'],orange:['#ff8420','#d16005'],pink:['#ff7fb0','#dd5288']};
+const wh=(x,r,h=.5)=>`<g class="wh" data-x="${x}" data-y="${44-r}" data-r="${r}" transform="translate(${x} ${44-r})"><circle r="${r}" fill="#2b313c"/><circle r="${r*h}" fill="#dfe5ea"/><path d="M${-r*h} 0H${r*h}M0 ${-r*h}V${r*h}" stroke="#8b96a3" stroke-width="3"/></g>`;
+const drv=(k,x,y,s=.46)=>`<g transform="translate(${x} ${y}) scale(${s})"><g clip-path="url(#dc)">${draw(k)}</g></g>`;
+const lamp=(x,y)=>`<circle cx="${x}" cy="${y}" r="5.5" fill="#fff3a0"/>`,GL='#cdeffc';
+const box=(c,d,x,y,w,h,r=9)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${c}"/><path d="M${x} ${y+h-12}H${x+w}V${y+h-r}a${r} ${r} 0 0 1 -${r} ${r}H${x+r}a${r} ${r} 0 0 1 -${r} -${r}Z" fill="${d}"/>`;
+const V={
+ car:{n:'car',f:(c,d,k)=>`<path d="M-46 0Q-34 -42 -10 -42H14Q34 -42 46 0Z" fill="${c}"/><path d="M-34 0Q-26 -34 -8 -34V0Z" fill="${GL}"/><path d="M-2 -34H12Q28 -34 35 0H-2Z" fill="${GL}"/>${drv(k,15,-2,.42)}<path d="M-68 14Q-68 -4 -46 -6H42Q68 -2 68 16V26Q68 33 60 33H-60Q-68 33 -68 26Z" fill="${c}"/><path d="M-68 20H68V26Q68 33 60 33H-60Q-68 33 -68 26Z" fill="${d}"/>${lamp(61,9)}${wh(-38,16)}${wh(38,16)}`},
+ racer:{n:'racing car',f:(c,d,k)=>`<path d="M-66 -16H-40V-8H-50V12H-60V-8H-66Z" fill="${d}"/>${drv(k,-4,2,.5)}<path d="M-62 10Q-30 -4 -22 2H14Q50 8 68 24V32H-62Z" fill="${c}"/><path d="M-62 24H68V32H-62Z" fill="${d}"/><circle cx="28" cy="17" r="0" fill="#fff"/><path d="M52 32H70V37H46Z" fill="${d}"/><circle cx="6" cy="16" r="11" fill="#fff"/><path d="M3 11L7 9V23" stroke="#17324d" stroke-width="3.5" fill="none"/>${wh(-40,19)}${wh(42,16)}`},
+ van:{n:'van',f:(c,d,k)=>`${box(c,d,-66,-48,132,81,16)}<path d="M22 -38H44Q56 -30 58 -6H22Z" fill="${GL}"/>${drv(k,39,-4,.42)}<path d="M20 -6H66V8H20Z" fill="${c}"/><path d="M-66 -4H18V4H-66Z" fill="#fff" opacity=".85"/><path d="M16 -40V28" stroke="${d}" stroke-width="3"/>${lamp(60,12)}${wh(-38,15)}${wh(40,15)}`},
+ fire:{n:'fire engine',s:1,f:(c,d,k)=>`<path d="M-62 -52H20M-62 -42H20${[-54,-40,-26,-12,2,14].map(x=>`M${x} -52V-42`).join('')}" stroke="#c9d1d8" stroke-width="4"/>${box(c,d,-68,-36,136,69,8)}<rect x="36" y="-46" width="16" height="11" rx="4" fill="#3fa9ff"/><rect x="26" y="-30" width="36" height="28" rx="5" fill="${GL}"/>${drv(k,43,-1,.4)}<path d="M22 -2H68V10H22Z" fill="${c}"/><rect x="-60" y="-28" width="34" height="30" rx="4" fill="#dfe5ea"/><path d="M-60 -20H-26M-60 -12H-26M-60 -4H-26" stroke="#aab4bd" stroke-width="2"/><circle cx="-6" cy="-12" r="12" fill="#fff3dc"/><circle cx="-6" cy="-12" r="5" fill="#c9a35a"/><rect x="-68" y="8" width="136" height="7" fill="#ffe14d"/>${lamp(62,21)}${wh(-40,16)}${wh(40,16)}`},
+ digger:{n:'digger',f:(c,d,k)=>`<path d="M16 4L38 -44L58 -14" fill="none" stroke="${d}" stroke-width="11" stroke-linejoin="round" stroke-linecap="round"/><path d="M46 -18H70Q72 8 52 10L44 2Z" fill="#5b6675"/><path d="M47 5l-3 9 8 -4 0 8 7 -9Z" fill="#dfe5ea"/><path d="M-34 -54H14V8H-34Z" fill="${c}"/><rect x="-28" y="-47" width="36" height="38" rx="4" fill="${GL}"/>${drv(k,-10,-8,.44)}<path d="M-62 -10H24V18H-54Q-62 18 -62 8Z" fill="${c}"/><path d="M-62 8H24V18H-54Q-62 18 -62 8Z" fill="${d}"/><rect x="-60" y="18" width="92" height="26" rx="13" fill="#2b313c"/>${[-46,-24,-3,18].map(x=>`<circle cx="${x}" cy="31" r="7" fill="#dfe5ea"/>`).join('')}`},
+ dumper:{n:'dumper truck',f:(c,d,k)=>`<path d="M-60 -28Q-46 -54 -28 -40Q-12 -56 6 -28Z" fill="#a5794a"/><path d="M-70 -30H14L6 12H-56Z" fill="${c}"/><path d="M-60 2H8L6 12H-56Z" fill="${d}"/><path d="M-46 -26L-40 4M-26 -26L-24 4M-6 -26L-8 4" stroke="${d}" stroke-width="4"/>${box(c,d,18,-42,48,75,10)}<path d="M26 -34H50Q58 -26 59 -4H26Z" fill="${GL}"/>${drv(k,41,-3,.4)}<path d="M18 -4H66V8H18Z" fill="${c}"/><rect x="-60" y="14" width="84" height="12" fill="#48515e"/>${lamp(60,14)}${wh(-38,17)}${wh(38,17)}`},
+ tractor:{n:'tractor',f:(c,d,k)=>`<rect x="42" y="-42" width="7" height="30" rx="3" fill="#48515e"/><path d="M-44 -52H12V0H-44Z" fill="${c}"/><rect x="-36" y="-44" width="40" height="40" rx="4" fill="${GL}"/>${drv(k,-15,-2,.46)}<path d="M-50 -4H54Q66 -4 66 8V24H-50Z" fill="${c}"/><path d="M-50 14H66V24H-50Z" fill="${d}"/><path d="M34 0V10M43 0V10M52 0V10" stroke="${d}" stroke-width="4"/>${wh(-34,29,.45)}${wh(46,17)}`},
+ pickup:{n:'pickup truck',f:(c,d,k)=>`${[-54,-38,-22].map((x,i)=>`<circle cx="${x}" cy="-12" r="10" fill="${['#ffcf33','#7cc860','#ffcf33'][i]}"/><path d="M${x} -21q2 -6 6 -6" stroke="#6b4423" stroke-width="3" fill="none"/>`).join('')}<path d="M-10 -4V-34Q-10 -42 -2 -42H20Q34 -40 42 -4Z" fill="${c}"/><path d="M-3 -4V-34H18Q28 -32 34 -4Z" fill="${GL}"/>${drv(k,14,-3,.42)}<path d="M-68 -8H44Q68 -4 68 14V33H-68Z" fill="${c}"/><path d="M-68 21H68V33H-68Z" fill="${d}"/><path d="M-12 -6V20" stroke="${d}" stroke-width="3"/>${lamp(61,9)}${wh(-40,16)}${wh(40,16)}`},
+ ice:{n:'ice cream van',f:(c,d,k)=>`<path d="M-26 -48L-16 -28L-6 -48Z" fill="#e0a04e"/><circle cx="-16" cy="-52" r="12" fill="#fff6e4"/><circle cx="-16" cy="-64" r="4" fill="#e3342b"/>${box(c,d,-66,-38,132,71,13)}<rect x="-54" y="-22" width="62" height="26" rx="3" fill="#fff6e4"/><path d="M-58 -28H12V-18${[0,1,2,3,4].map(i=>`q-7 8 -14 0`).join('')}Z" fill="#fff"/><path d="M12 -28H-2V-18q7 8 14 0ZM-16 -28H-30V-18q7 8 14 0ZM-44 -28H-58V-18q7 8 14 0Z" fill="${d}"/><path d="M22 -30H46Q56 -24 58 -2H22Z" fill="${GL}"/>${drv(k,39,-1,.38)}<path d="M18 -2H66V9H18Z" fill="${c}"/>${lamp(60,13)}${wh(-38,15)}${wh(40,15)}`},
+ camper:{n:'camper van',f:(c,d,k)=>`<path d="M-52 -50Q0 -62 44 -50Q0 -44 -52 -50Z" fill="#ffcf33"/><path d="M-66 -8V-30Q-66 -44 -50 -44H40Q60 -42 66 -8Z" fill="#fff6e4"/><rect x="-57" y="-34" width="28" height="24" rx="5" fill="${GL}"/><rect x="-22" y="-34" width="28" height="24" rx="5" fill="${GL}"/><path d="M14 -34H40Q50 -30 55 -8H14Z" fill="${GL}"/>${drv(k,34,-5,.38)}<path d="M-66 -10H66Q68 0 68 10V25Q68 33 60 33H-58Q-66 33 -66 25Z" fill="${c}"/><path d="M-66 20H68V25Q68 33 60 33H-58Q-66 33 -66 25Z" fill="${d}"/>${lamp(60,5)}${wh(-38,15)}${wh(38,15)}`}
+};
+/* each round: colour, vehicle, driver */
+const ROUNDS=[
+ [['red','fire','dog'],['blue','car','bear']],
+ [['yellow','digger','pig'],['red','racer','cat'],['blue','van','duck']],
+ [['green','tractor','cow'],['purple','car','panda'],['orange','dumper','bear']],
+ [['red','pickup','pig'],['yellow','racer','frog'],['blue','dumper','lion'],['green','camper','bear']],
+ [['pink','ice','cat'],['orange','digger','bear'],['blue','pickup','dog'],['green','racer','pig']]
+];
+const cap=s=>s[0].toUpperCase()+s.slice(1),name=c=>`${cap(c.c)} ${V[c.t].n}`;
+const mix=a=>a.map(x=>[Math.random(),x]).sort((p,q)=>p[0]-q[0]).map(x=>x[1]);
+const toot=c=>{if(V[c.t].s)[0,1,2,3].forEach(i=>note(i%2?587:784,.24,i*.24,'triangle',.16));else{const f=250+c.i*50;for(const w of[0,.24]){note(f,.17,w,'triangle',.2);note(f*1.26,.17,w,'triangle',.15)}}};
+
+/* ---------- scene ---------- */
+const BW=150,BH=112;
+let W=390,H=670,K=1,port=true,gy=400,round=0,cars=[],bays=[],order=[],playing=false,busy=0,dark=0,lastTouch=0;
+const cloud=(x,y,s,o=1)=>`<path transform="translate(${x} ${y}) scale(${s})" opacity="${o}" d="M-50 20a18 18 0 0 1 4-35a28 28 0 0 1 50-10a22 22 0 0 1 36 14a16 16 0 0 1 4 31z" fill="#fff"/>`;
+const tree=(x,y,s)=>`<g transform="translate(${x} ${y}) scale(${s})"><rect x="-5" y="-30" width="10" height="34" fill="#8a5a34"/><circle cy="-54" r="30" fill="#4aa84f"/><path d="M8 -83A30 30 0 0 1 0 -24Q28 -46 8 -83Z" fill="#37893f"/></g>`;
+function scene(){
+ const w=innerWidth,h=innerHeight;port=h>w;K=port?Math.min(w/390,h/670):Math.min(w/670,h/420);W=w/K;H=h/K;gy=port?H-258:H-134;
+ svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
+ $('bg').innerHTML=`<defs><clipPath id="dc"><rect x="-90" y="-120" width="180" height="148"/></clipPath><linearGradient id="sky" x2="0" y2="1"><stop stop-color="#5cbdf0"/><stop offset="1" stop-color="#d5f3ff"/></linearGradient><linearGradient id="dusk" x2="0" y2="1"><stop stop-color="#121a4a"/><stop offset="1" stop-color="#4a4d9c"/></linearGradient></defs>
+ <rect width="${W}" height="${gy}" fill="url(#sky)"/><circle cx="16" cy="14" r="56" fill="#ffe98a" opacity=".5"/><circle cx="16" cy="14" r="40" fill="#ffd93b"/>${cloud(W-36,110,.8)}${cloud(W*.24,150,.9,.8)}
+ <g id="dk" opacity="${dark}"><rect width="${W}" height="${gy}" fill="url(#dusk)"/><path d="M50 24a30 30 0 1 0 26 46a24 24 0 0 1 -26 -46z" fill="#fff3b8"/>${[...Array(22)].map((_,i)=>`<circle cx="${(i*83+20)%W}" cy="${(i*47+14)%Math.max(60,gy-120)}" r="${1.5+i%3*.7}" fill="#fff"/>`).join('')}</g>
+ <path d="M0 ${gy-60}Q${W*.25} ${gy-130} ${W*.55} ${gy-60}T${W} ${gy-90}V${gy+2}H0Z" fill="#a9dd86"/><path d="M0 ${gy-22}Q${W*.3} ${gy-50} ${W*.6} ${gy-24}T${W} ${gy-30}V${gy+2}H0Z" fill="#7cc860"/>${[...Array(Math.ceil(W/110)+1)].map((_,i)=>tree(i*110+8,gy-14,1.1-i%2*.25)).join('')}<rect id="dk3" y="${gy-140}" width="${W}" height="140" fill="#1b2360" opacity="${dark*.55}"/>`;
+ $('front').innerHTML=`<rect y="${gy}" width="${W}" height="${H-gy}" fill="#697586"/><rect y="${gy}" width="${W}" height="9" fill="#c9ced4"/><g fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" opacity=".8">${order.map((_,i)=>{const p=home(i);return`<path d="M${p.x-76} ${p.y+50}h152M${p.x-76} ${p.y+50}v-26M${p.x+76} ${p.y+50}v-26"/>`}).join('')}</g><rect id="dk2" width="${W}" height="${H-gy}" y="${gy}" fill="#1b2360" opacity="${dark*.55}"/>`;
+ if(!order.length)return;
+ building();cars.forEach(c=>{if(c.bay>=0){if(c.in)inside(c)}else{Object.assign(c,home(c.i));roll(c,c.x,c.y)}});
+ if(dark)bays.forEach((_,i)=>door(i,1));
+}
+const home=i=>{const n=order.length;if(!port)return{x:W/2+(i-(n-1)/2)*160,y:H-60};
+ if(n==2)return{x:W/2+(i?1:-1)*92,y:H-132};if(n==3&&i==2)return{x:W/2,y:H-64};return{x:W/2+(i%2?1:-1)*92,y:i<2?H-186:H-64}};
+
+/* ---------- the garage ---------- */
+function building(){
+ const n=order.length,B=$('bld');let s='';
+ bays=order.map((c,i)=>{if(!port)return{c,x:W/2+(i-n/2)*160+5,y:gy-BH};
+  const up=n==4?i<2:n==3?i==0:false,row=n==3&&up?0:(i-(n==3?1:0))%2;
+  return{c,x:n==3&&up?W/2-BW/2:W/2+(row?10:-BW-10),y:up?gy-BH*2-30:gy-BH}});
+ const wall=(x,y,w,h)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#f7f1e6"/><rect x="${x+w-10}" y="${y}" width="10" height="${h}" fill="#dcd2c0"/><rect x="${x-8}" y="${y-12}" width="${w+16}" height="14" rx="4" fill="#17324d"/>`;
+ const lo=Math.min(...bays.map(b=>b.x)),hi=Math.max(...bays.map(b=>b.x))+BW,top=Math.min(...bays.map(b=>b.y));
+ if(top<gy-BH)s+=n==3?wall(W/2-BW/2-18,top-18,BW+36,BH+30):wall(lo-18,top-18,hi-lo+36,BH+30);
+ s+=wall(lo-18,gy-BH-18,hi-lo+36,BH+18);
+ s+=`<g transform="translate(${W/2} ${top-52})"><rect x="-4" y="16" width="8" height="10" fill="#17324d"/><circle r="22" fill="#17324d"/><circle r="18" fill="#fff"/><path d="M-12 5V0L-7 -7H6L11 0V5Z" fill="#17324d"/><circle cx="-6" cy="6" r="4" fill="#17324d"/><circle cx="6" cy="6" r="4" fill="#17324d"/></g>`;
+ s+=bays.map((b,i)=>{const[c,d]=C[b.c];return`<g id="b${i}" class="bay"><path d="M${b.x-7} ${gy>b.y+BH+5?b.y+BH:gy}V${b.y-2}q0 -7 7 -7h${BW}q7 0 7 7V${b.y+BH}Z" fill="${d}"/><clipPath id="k${i}"><rect x="${b.x}" y="${b.y}" width="${BW}" height="${BH}"/></clipPath><g clip-path="url(#k${i})"><rect class="gl" x="${b.x}" y="${b.y}" width="${BW}" height="${BH}" fill="#ffeab0"/><path d="M${b.x} ${b.y+BH-16}h${BW}v16h-${BW}z" fill="#c9b98f"/><g id="in${i}"></g><g id="d${i}"><rect x="${b.x}" y="${b.y}" width="${BW}" height="${BH}" fill="${c}"/>${[1,2,3,4].map(r=>`<path d="M${b.x} ${b.y+r*BH/5}h${BW}" stroke="${d}" stroke-width="4"/>`).join('')}<rect x="${b.x+BW/2-16}" y="${b.y+BH-14}" width="32" height="7" rx="3.5" fill="#fff"/></g></g><rect id="h${i}" x="${b.x-4}" y="${b.y-5}" width="${BW+8}" height="${BH+5}" rx="6" fill="none" stroke="#fff" stroke-width="7" opacity="0"/></g>`}).join('');
+ B.innerHTML=s;
+ bays.forEach((b,i)=>$('b'+i).addEventListener('pointerdown',()=>{if(!playing||held.size)return;lastTouch=Date.now();say(`${cap(b.c)} garage!`);rattle(i)}));
+}
+const door=(i,k)=>{const e=$('d'+i);e&&e.setAttribute('transform',`translate(0 ${-k*(BH-9)})`)};
+const slide=(i,to,ms=450)=>{const f=to?0:1;for(let j=0;j<4;j++)note(140+(to?j:3-j)*30,.09,j*.09,'triangle',.1);return tween(ms,k=>door(i,f+(to-f)*k))};
+const rattle=async i=>{if(bays[i].open||bays[i].rat)return;const b=bays[i];b.rat=true;note(180,.08);note(170,.08,.12);if(!calm)await tween(420,k=>b.open||door(i,.07*Math.abs(Math.sin(k*Math.PI*3))));b.rat=false;if(!b.open)door(i,0)};
+const roll=(c,x,y,s=1)=>{at(c.el,x,y,s);if(!calm)c.el.querySelectorAll('.wh').forEach(w=>w.setAttribute('transform',`translate(${w.dataset.x} ${w.dataset.y}) rotate(${x/w.dataset.r*57.3})`))};
+const inside=c=>{const b=bays[c.bay];$('in'+c.bay).append(c.el);c.el.removeAttribute('tabindex');roll(c,b.x+BW/2,b.y+BH-45,.95)};
+
+/* ---------- vehicles ---------- */
+function makeCars(){
+ $('cars').innerHTML='';
+ cars=mix(ROUNDS[round]).map(([c,t,k],i)=>{
+  const el=g(`<ellipse cy="45" rx="68" ry="6" opacity=".22"/><rect x="-80" y="-60" width="160" height="112" fill="transparent"/>${V[t].f(...C[c],k)}`,$('cars')),o={c,t,i,el,bay:-1,busy:true,...home(i)};
+  el.setAttribute('class','pal');el.setAttribute('role','button');el.setAttribute('tabindex','0');el.setAttribute('aria-label',`${name(o)}: park it`);
+  el.addEventListener('keydown',e=>{if(e.key=='Enter'||e.key==' '){e.preventDefault();if(playing&&!o.busy)park(o)}});
+  el.addEventListener('pointerdown',e=>grab(e,o));return o});
+}
+async function arrive(first){
+ cars=[];$('cars').innerHTML='';order=mix(ROUNDS[round].map(r=>r[0]));scene();makeCars();const B=$('bld');
+ if(!first&&!calm)await tween(800,k=>at(B,(W+20)*(1-k),0));B.removeAttribute('transform');
+ await Promise.all(cars.map(async c=>{roll(c,-90,c.y);await wait(c.i*180);await tween(900,k=>{const h=home(c.i);roll(c,-90+(h.x+90)*k,h.y)},k=>1-(1-k)*(1-k));Object.assign(c,home(c.i));c.busy=false}));
+ if(first)return;playing=true;lastTouch=Date.now();say('Park the cars!');
+}
+
+/* ---------- dragging: one finger per car, stray palms are ignored ---------- */
+const held=new Map(),pos=e=>({x:e.clientX/K,y:e.clientY/K});
+const under=(x,y,m=6)=>bays.findIndex(b=>x>b.x-m&&x<b.x+BW+m&&y>b.y-m&&y<b.y+BH+m);
+const glow=()=>{const on=[...held.values()].map(h=>under(h.p.x,h.p.y));bays.forEach((_,i)=>$('h'+i).setAttribute('opacity',on.includes(i)?1:0))};
+function grab(e,p){if(!playing||p.busy)return;e.preventDefault();p.busy=true;const m=pos(e);held.set(e.pointerId,{p,dx:p.x-m.x,dy:p.y-m.y,sx:m.x,sy:m.y});try{svg.setPointerCapture(e.pointerId)}catch(_){}
+ $('cars').append(p.el);roll(p,p.x,p.y,1.1);lastTouch=Date.now();hideHint();note(200+p.i*30,.18,0,'triangle',.14,330)}
+svg.addEventListener('pointermove',e=>{const h=held.get(e.pointerId);if(!h)return;const m=pos(e);h.p.x=m.x+h.dx;h.p.y=m.y+h.dy-(Math.hypot(m.x-h.sx,m.y-h.sy)>12?14:0);roll(h.p,h.p.x,h.p.y,1.1);glow()});
+const drop=e=>{const h=held.get(e.pointerId);if(!h)return;held.delete(e.pointerId);glow();lastTouch=Date.now();const p=h.p,m=pos(e),i=under(p.x,p.y);
+ if(i>=0&&bays[i].c===p.c)return park(p);
+ if(i>=0){rattle(i);say(`That's ${bays[i].c}. Where's ${p.c}?`);return back(p)}
+ /* a near miss still counts when its own garage is the closest one */
+ const d=b=>Math.hypot(b.x+BW/2-p.x,b.y+BH/2-p.y),n=[...bays].sort((a,b)=>d(a)-d(b))[0];
+ if(n.c===p.c&&d(n)<135)return park(p);
+ if(Math.hypot(m.x-h.sx,m.y-h.sy)<14){say(name(p)+'!');toot(p)}
+ back(p)};
+svg.addEventListener('pointerup',drop);svg.addEventListener('pointercancel',drop);
+async function back(p){const x=p.x,y=p.y;await tween(380,k=>{const h=home(p.i);roll(p,x+(h.x-x)*k,y+(h.y-y)*k,1.1-.1*k)});Object.assign(p,home(p.i));roll(p,p.x,p.y);p.busy=false}
+async function park(p){
+ const i=bays.findIndex(b=>b.c===p.c);p.busy=true;p.bay=i;bays[i].open=true;const x=p.x,y=p.y;
+ const mv=tween(420,k=>{const b=bays[i];roll(p,x+(b.x+BW/2-x)*k,y+(b.y+BH-45-y)*k,1.1-.15*k)});say(name(p)+'!');await Promise.all([slide(i,1,380),mv]);
+ p.in=true;inside(p);toot(p);await wait(900);if(cars.every(c=>c.in))return full();
+ await slide(i,0);bays[i].open=false;lastTouch=Date.now();
+}
+async function full(){
+ if(!playing)return;playing=false;await wait(500);
+ cars.forEach(c=>{if(!bays[c.bay].open){bays[c.bay].open=true;slide(c.bay,1)}});await wait(600);
+ say('All parked! Beep beep!');cars.forEach((c,i)=>setTimeout(()=>toot(c),i*260));
+ if(!calm)await tween(1500,k=>cars.forEach((c,i)=>{const b=bays[c.bay];at(c.el,b.x+BW/2,b.y+BH-45-Math.abs(Math.sin(k*9.42+i))*7,.95)}));else await wait(1500);
+ await wait(700);if(round==ROUNDS.length-1)return bedtime();
+ cars.forEach(c=>slide(c.bay,0));await wait(700);
+ if(!calm)await tween(800,k=>at($('bld'),-(W+20)*k,0),k=>k*k);
+ round++;$('bld').removeAttribute('transform');arrive();
+}
+async function bedtime(){
+ say('Time for bed.');await tween(3000,k=>{dark=k;$('dk').setAttribute('opacity',k);$('dk2').setAttribute('opacity',k*.55);$('dk3').setAttribute('opacity',k*.55)});
+ svg.classList.add('night');[523,440,392,440,349,392,330,262].forEach((f,i)=>note(f,1,i*.55,'sine',.12));
+ const t=Math.min(...bays.map(b=>b.y));$('top').innerHTML=[0,1,2].map(i=>`<text x="${W/2+44+i*26}" y="${t-40-i*22}" font-size="${24+i*8}" font-weight="800" font-family="'Baloo 2',sans-serif" fill="#fff">z</text>`).join('');
+ await wait(4600);say('Night night, cars.');await wait(1500);$('again').hidden=false;
+}
+
+/* ---------- a hand shows what to do after a quiet spell ---------- */
+let hint;const hideHint=()=>{hint&&hint.remove();hint=null};
+setInterval(async()=>{if(!playing||hint||held.size||Date.now()-lastTouch<7000)return;const p=cars.find(p=>p.bay<0&&!p.busy);if(!p)return;
+ const h=hint=g(`<path d="M-7 0a7 7 0 0 1 14 0V22L24 27Q32 30 30 40L25 60H-4L-20 38Q-22 28 -7 34Z" fill="#fff" stroke="#17324d" stroke-width="4" stroke-linejoin="round"/>`,$('top'));h.style.pointerEvents='none';
+ const b=bays.find(b=>b.c===p.c),tx=b.x+BW/2,ty=b.y+BH/2;at(h,p.x,p.y);await wait(400);await tween(1500,k=>at(h,p.x+(tx-p.x)*k,p.y+(ty-p.y)*k));await wait(400);if(hint===h)hideHint();lastTouch=Date.now()-2000},500);
+
+/* ---------- start and end ---------- */
+$('play').addEventListener('click',()=>{try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();ac.resume()}catch(e){}
+ $('start').hidden=true;playing=true;lastTouch=Date.now()-3000;say('Park the cars!');note(330,.2,0,'triangle');note(415,.2,.2,'triangle')});
+const ag=$('again');let ht;
+const restart=()=>{ag.hidden=true;ag.classList.remove('hold');dark=0;round=0;svg.classList.remove('night');$('top').innerHTML='';arrive()};
+ag.addEventListener('pointerdown',()=>{ag.classList.add('hold');ht=setTimeout(restart,2000)});
+for(const x of['pointerup','pointerleave','pointercancel'])ag.addEventListener(x,()=>{clearTimeout(ht);ag.classList.remove('hold')});
+ag.addEventListener('keydown',e=>{if(e.key=='Enter')restart()});
+for(const x of['contextmenu','gesturestart','dblclick'])document.addEventListener(x,e=>e.preventDefault());
+document.addEventListener('touchmove',e=>e.preventDefault(),{passive:false});
+addEventListener('resize',scene);
+arrive(true);
+}
+</script></body></html>

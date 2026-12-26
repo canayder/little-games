@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en-GB"><head><meta charset="utf-8">
+<title>Bus stop</title>
+<meta name="claude:search" content="Bus stop is a gentle drag-and-drop game for toddlers. Drag animals such as a bear, pig and cow into the windows of a double decker bus, counting to five, then the bus drives away. If a seat is taken, the animal in it waves hello. After five buses night falls and the animals go to sleep. Bright illustrated street scene with a plane and helicopter to tap.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<style>@font-face{font-family:"Baloo 2";font-weight:400 800;font-display:block;src:url(baloo2.woff2) format("woff2")}</style>
+<style>
+:root{color-scheme:light}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none;background:#86d3f5;color:#17324d;font:600 17px/1.4 "Baloo 2",ui-rounded,system-ui,sans-serif;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:none}
+svg{display:block}#s{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
+.pal{cursor:grab}.pal:focus-visible,button:focus-visible{outline:4px solid #17324d;outline-offset:4px}
+.shut{display:none}.night .open{display:none}.night .shut{display:inline}
+.free{transition:stroke .2s}.drag .free{stroke:#fff04d;stroke-width:7}
+#start{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;padding:max(5vh,14px) 20px 20px;text-align:center;pointer-events:none}
+#start *{pointer-events:auto}
+h1{font-size:46px;font-weight:800;line-height:1;margin:0 0 12px}
+button{font:inherit;border:0;cursor:pointer;touch-action:manipulation}
+#play{background:#17324d;color:#fff;font-size:26px;font-weight:800;padding:12px 44px;border-radius:40px;min-height:64px}
+#start p{position:absolute;bottom:14px;left:20px;right:20px;margin:0 auto;max-width:360px;background:#fff;border-radius:16px;padding:8px 14px;font-size:15px}
+#again{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);min-height:52px;padding:8px 24px;border-radius:30px;color:#fff;background:linear-gradient(90deg,#6b7fd0 50%,#33448a 50%) 100% 0/200% 100%;white-space:nowrap}
+#again.hold{background-position:0 0;transition:background-position 2s linear}
+[hidden]{display:none!important}
+</style></head><body>
+<svg id="s" role="application" aria-label="Bus stop game. Drag the animals onto the bus."><g id="bg"></g><g id="fly"></g><g id="front"></g><g id="busL"></g><g id="pals"></g><g id="top"></g></svg>
+<div id="start"><h1>Bus stop</h1><button id="play">Play</button><p>Grown-ups: drag each animal to the bus. Five buses, then everyone goes to sleep.</p></div>
+<button id="again" hidden>Grown-ups: hold to play again</button>
+<script>
+{
+const $=i=>document.getElementById(i),svg=$('s'),NS='http://www.w3.org/2000/svg';
+const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const g=(html,parent)=>{const e=document.createElementNS(NS,'g');e.innerHTML=html;parent&&parent.append(e);return e};
+const at=(e,x,y,s=1,r=0)=>e.setAttribute('transform',`translate(${x} ${y}) rotate(${r}) scale(${s})`);
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+const ease=t=>t<.5?2*t*t:1-2*(1-t)*(1-t);
+const tween=(ms,fn,e=ease)=>new Promise(r=>{const t0=performance.now();const f=t=>{const k=Math.min(1,Math.max(0,(t-t0)/ms));fn(e(k));k<1?requestAnimationFrame(f):r()};requestAnimationFrame(f)});
+
+/* ---------- sound ---------- */
+let ac;
+const note=(f,d=.2,when=0,type='sine',v=.18,to)=>{if(!ac)return;const t=ac.currentTime+when,o=ac.createOscillator(),a=ac.createGain();o.type=type;o.frequency.setValueAtTime(f,t);if(to)o.frequency.exponentialRampToValueAtTime(to,t+d);a.gain.setValueAtTime(.0001,t);a.gain.exponentialRampToValueAtTime(v,t+.015);a.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(a).connect(ac.destination);o.start(t);o.stop(t+d+.05)};
+const horn=()=>{for(const w of[0,.28]){note(330,.2,w,'triangle',.22);note(415,.2,w,'triangle',.18)}};
+const bell=()=>{note(1320,.6);note(1320,.6,.25)};
+const say=t=>{try{const y=window.speechSynthesis;if(!y)return;y.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='en-GB';u.rate=.85;u.pitch=1.15;const v=(l=>l.find(v=>v.localService&&v.lang.replace('_','-')==='en-GB')||(navigator.onLine?l.find(v=>v.lang.replace('_','-')==='en-GB'):l.find(v=>v.localService&&/^en/.test(v.lang))))(y.getVoices());if(v)u.voice=v;y.speak(u)}catch(e){}};
+
+/* ---------- animals ---------- */
+const A={
+ bear:{n:'Bear',z:'Grrr!',c:'#a5683a',i:'#e9bd8c',j:'#ffcf33',e:'round',m:1},
+ pig:{n:'Pig',z:'Oink oink!',c:'#ff9fb5',i:'#f4738f',j:'#3f8fe0',e:'point',snout:1},
+ cow:{n:'Cow',z:'Moo!',c:'#fffaf0',i:'#ffb9b0',j:'#3aa557',e:'side',ec:'#4a3a35',horn:1,patch:1,m:1},
+ sheep:{n:'Sheep',z:'Baa!',c:'#5a4a4a',i:'#7a6666',j:'#fff6e4',e:'side',wool:1,m:1,lt:1},
+ duck:{n:'Duck',z:'Quack quack!',c:'#ffd93b',i:'#ff8d1f',j:'#e8483f',bill:1},
+ cat:{n:'Cat',z:'Meow!',c:'#f59a3c',i:'#ffe0b8',j:'#7a55c7',e:'point',m:1,wh:1},
+ dog:{n:'Dog',z:'Woof woof!',c:'#e8c08a',i:'#fff1d9',j:'#e8483f',e:'flop',ec:'#8a5a34',m:1},
+ rabbit:{n:'Rabbit',z:'Hop hop!',c:'#d9d3dc',i:'#ffb8c8',j:'#2fb1a8',e:'long',m:1,mc:'#fff'},
+ lion:{n:'Lion',z:'Roar!',c:'#f8bf4b',i:'#ffe9b8',j:'#3f8fe0',e:'round',mane:1,m:1},
+ elephant:{n:'Elephant',z:'Toot toot!',c:'#93a8bd',i:'#d3a9b8',j:'#ffcf33',e:'big',trunk:1},
+ frog:{n:'Frog',z:'Ribbit!',c:'#5fbf4a',i:'#a9e48a',j:'#ff8d1f',frog:1},
+ panda:{n:'Panda',z:'Munch munch!',c:'#ffffff',i:'#33333b',j:'#e8483f',e:'round',ec:'#33333b',m:1,mc:'#fff',eye:1}
+};
+const two=f=>f(-1)+f(1);
+const draw=k=>{const a=A[k],ec=a.ec||a.c;let h='';
+ h+=`<path d="M-32 62V38Q-32 12 0 12T32 38V62Z" fill="${a.j}"/><path d="M12 14Q32 20 32 38V62H18V38Q18 22 12 14Z" fill="#000" opacity=".12"/>`;
+ h+=two(s=>`<ellipse cx="${s*15}" cy="62" rx="13" ry="7" fill="${a.c}"/>`);
+ if(a.wool)h+=[0,45,90,135,180,225,270,315].map(d=>`<circle cx="${28*Math.cos(d*Math.PI/180)}" cy="${-20+28*Math.sin(d*Math.PI/180)}" r="15" fill="#fff6e4"/>`).join('');
+ if(a.mane)h+=[...Array(12)].map((_,i)=>`<circle cx="${32*Math.cos(i*.5236)}" cy="${-18+32*Math.sin(i*.5236)}" r="12" fill="#c8641c"/>`).join('');
+ if(a.e=='round')h+=two(s=>`<circle cx="${s*26}" cy="-44" r="13" fill="${ec}"/><circle cx="${s*26}" cy="-43" r="7" fill="${a.ec?ec:a.i}"/>`);
+ if(a.e=='big')h+=two(s=>`<ellipse cx="${s*36}" cy="-22" rx="21" ry="26" fill="${ec}"/><ellipse cx="${s*37}" cy="-21" rx="13" ry="18" fill="${a.i}"/>`);
+ if(a.e=='point')h+=two(s=>`<path d="M${s*8} -46Q${s*24} -68 ${s*34} -62Q${s*38} -44 ${s*32} -28Z" fill="${ec}"/><path d="M${s*18} -46Q${s*26} -56 ${s*30} -55Q${s*32} -46 ${s*29} -36Z" fill="${a.i}"/>`);
+ if(a.e=='side')h+=two(s=>`<ellipse cx="${s*37}" cy="-28" rx="14" ry="8" transform="rotate(${s*18} ${s*37} -28)" fill="${ec}"/>`);
+ if(a.e=='long')h+=two(s=>`<ellipse cx="${s*14}" cy="-58" rx="9" ry="24" transform="rotate(${s*8} ${s*14} -58)" fill="${ec}"/><ellipse cx="${s*14}" cy="-57" rx="4.5" ry="17" transform="rotate(${s*8} ${s*14} -57)" fill="${a.i}"/>`);
+ if(a.horn)h+=two(s=>`<path d="M${s*12} -48Q${s*26} -50 ${s*24} -64Q${s*10} -62 ${s*8} -48Z" fill="#e6cf9c"/>`);
+ if(a.frog)h+=two(s=>`<circle cx="${s*17}" cy="-46" r="13" fill="${a.c}"/>`);
+ h+=`<ellipse cx="0" cy="-18" rx="${a.wool?25:34}" ry="${a.wool?28:32}" fill="${a.c}"/>`;
+ if(a.wool)h+=`<ellipse cx="0" cy="-44" rx="20" ry="10" fill="#fff6e4"/>`;
+ if(a.patch)h+=`<path d="M4 -49Q34 -46 33 -20Q22 -8 10 -20Q2 -34 4 -49Z" fill="#4a3a35"/>`;
+ if(a.eye)h+=two(s=>`<ellipse cx="${s*14}" cy="-22" rx="10" ry="12" transform="rotate(${s*25} ${s*14} -22)" fill="#33333b"/>`);
+ if(a.e=='flop')h+=two(s=>`<path d="M${s*16} -48Q${s*42} -52 ${s*42} -14Q${s*36} -2 ${s*28} -14Q${s*28} -34 ${s*16} -48Z" fill="${ec}"/>`);
+ if(a.m)h+=`<ellipse cx="0" cy="-6" rx="17" ry="13" fill="${a.mc||a.i}"/><ellipse cx="0" cy="-12" rx="6" ry="4.5" fill="#3a2a2a"/><path d="M-7 -4Q0 4 7 -4" fill="none" stroke="#3a2a2a" stroke-width="2.5" stroke-linecap="round"/>`;
+ if(a.snout)h+=`<ellipse cx="0" cy="-10" rx="15" ry="11" fill="${a.i}"/>${two(s=>`<ellipse cx="${s*5}" cy="-10" rx="2.6" ry="4" fill="#a83c58"/>`)}<path d="M-7 5Q0 10 7 5" fill="none" stroke="#a83c58" stroke-width="2.5" stroke-linecap="round"/>`;
+ if(a.bill)h+=`<path d="M-20 -10Q0 -22 20 -10Q14 4 0 4T-20 -10Z" fill="${a.i}"/><path d="M-17 -8Q0 -2 17 -8" fill="none" stroke="#c45f0c" stroke-width="2.5"/><path d="M-3 -49Q-10 -62 2 -62Q0 -56 8 -58Q8 -50 3 -49Z" fill="${a.c}"/>`;
+ if(a.trunk)h+=`<path d="M-9 -16Q0 -20 9 -16Q9 4 14 12Q22 16 22 8" fill="none" stroke="#7e94aa" stroke-width="3"/><path d="M-8 -14Q0 -18 8 -14Q8 6 18 8Q22 16 12 18Q-8 16 -8 -14Z" fill="#a4b7ca"/>`;
+ if(a.frog)h+=`<path d="M-20 -8Q0 10 20 -8" fill="none" stroke="#28662a" stroke-width="3.5" stroke-linecap="round"/>`;
+ if(a.wh)h+=two(s=>`<path d="M${s*18} -8L${s*38} -12M${s*18} -4L${s*38} -2" stroke="#8a4b12" stroke-width="2"/>`);
+ const ex=a.frog?17:13,ey=a.frog?-47:-26,w=a.lt||a.eye;
+ h+=two(s=>`<g class="open"><circle cx="${s*ex}" cy="${ey}" r="${w||a.frog||a.patch?7:6}" fill="${w||a.frog||a.patch?'#fff':'#2a2024'}"/><circle cx="${s*ex}" cy="${ey}" r="4.5" fill="#2a2024"/><circle cx="${s*ex+1.8}" cy="${ey-2}" r="1.8" fill="#fff"/></g><path class="shut" d="M${s*ex-6} ${ey}q6 6 12 0" fill="none" stroke="${w?'#fff':a.patch&&s>0?'#fff':'#2a2024'}" stroke-width="3" stroke-linecap="round"/>`);
+ h+=two(s=>`<circle cx="${s*24}" cy="-10" r="5" fill="#ff6f7d" opacity=".35"/>`);
+ return h};
+
+/* ---------- scene ---------- */
+let W=400,H=700,K=1,port=true,road=0;
+const cloud=(x,y,s,o=1)=>`<path transform="translate(${x} ${y}) scale(${s})" opacity="${o}" d="M-50 20a18 18 0 0 1 4-35a28 28 0 0 1 50-10a22 22 0 0 1 36 14a16 16 0 0 1 4 31z" fill="#fff"/>`;
+const tree=(x,y,s)=>`<g transform="translate(${x} ${y}) scale(${s})"><rect x="-5" y="-30" width="10" height="34" fill="#8a5a34"/><circle cy="-54" r="30" fill="#4aa84f"/><path d="M8 -83A30 30 0 0 1 0 -24Q28 -46 8 -83Z" fill="#37893f"/></g>`;
+const house=(x,y,c,r)=>`<g transform="translate(${x} ${y})"><rect x="-34" y="-70" width="68" height="74" fill="${c}"/><rect x="18" y="-70" width="16" height="74" fill="#000" opacity=".1"/><path d="M-42 -68L0 -108L42 -68Z" fill="${r}"/><rect x="-24" y="-56" width="18" height="20" rx="2" fill="#fff6c9"/><rect x="6" y="-56" width="18" height="20" rx="2" fill="#fff6c9"/><path d="M-9 4V-18a9 9 0 0 1 18 0V4Z" fill="${r}"/></g>`;
+function scene(){
+ const w=innerWidth,h=innerHeight;port=h>w;K=port?Math.min(w/390,h/670):Math.min(w/640,h/460);W=w/K;H=h/K;
+ svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
+ road=port?H-272:H-140;const hz=road-90,houses=[];
+ for(let x=40,i=0;x<W+60;x+=150,i++)houses.push(house(x,hz+20,['#ffe3b0','#ffc2b0','#fff'][i%3],['#d9553f','#7a55c7','#2f8f9d'][i%3])+tree(x+72,hz+26,.8));
+ $('bg').innerHTML=`<defs><linearGradient id="sky" x2="0" y2="1"><stop stop-color="#5cbdf0"/><stop offset="1" stop-color="#d5f3ff"/></linearGradient><linearGradient id="dusk" x2="0" y2="1"><stop stop-color="#121a4a"/><stop offset="1" stop-color="#4a4d9c"/></linearGradient></defs>
+ <rect width="${W}" height="${hz+40}" fill="url(#sky)"/><g class="day"><circle cx="${W-54}" cy="56" r="42" fill="#ffe98a" opacity=".5"/><circle cx="${W-54}" cy="56" r="30" fill="#ffd93b"/></g>
+ ${cloud(70,60,.8)}${cloud(W*.62,110,1,.85)}
+ <g id="dk" opacity="0"><rect width="${W}" height="${hz+40}" fill="url(#dusk)"/><path d="M${W-60} 30a30 30 0 1 0 26 46a24 24 0 0 1 -26 -46z" fill="#fff3b8"/>${[...Array(22)].map((_,i)=>`<circle cx="${(i*83+20)%W}" cy="${(i*47+14)%Math.max(60,hz-60)}" r="${1.5+i%3*.7}" fill="#fff"/>`).join('')}</g>
+ <path d="M0 ${hz-30}Q${W*.25} ${hz-100} ${W*.55} ${hz-30}T${W} ${hz-60}V${road}H0Z" fill="#a9dd86"/><path d="M0 ${hz+8}Q${W*.3} ${hz-24} ${W*.6} ${hz+6}T${W} ${hz}V${road}H0Z" fill="#7cc860"/>${houses.join('')}
+ <rect y="${road-56}" width="${W}" height="84" fill="#5b6675"/><rect y="${road-56}" width="${W}" height="7" fill="#c9ced4"/><path d="M0 ${road-16}H${W}" stroke="#fff" stroke-width="5" stroke-dasharray="34 26"/>`;
+ $('front').innerHTML=`<rect y="${road+22}" width="${W}" height="${H-road}" fill="#f3d9b1"/><rect y="${road+22}" width="${W}" height="10" fill="#fff3dc"/><rect y="${road+32}" width="${W}" height="5" fill="#d4b283"/>${[...Array(Math.ceil(W/90)+1)].map((_,i)=>`<path d="M${i*90} ${road+37}L${i*90-50} ${H}" stroke="#e3c396" stroke-width="3"/>`).join('')}<rect id="dk2" width="${W}" y="${hz-110}" height="${H}" fill="#1b2360" opacity="0"/>`;
+ $('dk').setAttribute('opacity',dark);$('dk2').setAttribute('opacity',dark*.55);
+ pals.forEach(p=>{if(!p.seat){Object.assign(p,home(p.i));at(p.el,p.x,p.y,1)}});
+ if(bus&&!moving)placeBus(restX());
+}
+const home=i=>port?(i<3?{x:W/2+(i-1)*122,y:H-186}:{x:W/2+(i-3.5)*150,y:H-82}):{x:W/2+(i-2)*118,y:H-82};
+const restX=()=>(W-350)/2;
+
+/* ---------- bus: faces left, door on the pavement side ---------- */
+const SEATS=[[15,22,100,80],[125,22,100,80],[235,22,100,80],[142,140,92,74],[244,140,92,74]];
+const COL=[['Red','#e3342b','#b3221c'],['Blue','#2f78e0','#1f58b0'],['Yellow','#ffc61f','#dd9c00'],['Green','#35a853','#257d3c'],['Purple','#8a5bd6','#6840ab']];
+let bus,busX=0,moving=false,pals=[],trip=0,count=0,dark=0,playing=false,lastTouch=0;
+const placeBus=(x,b=0)=>{busX=x;at(bus,x,road-270+b);const r=-x/27*180/Math.PI;bus.querySelectorAll('.wh').forEach(w=>w.setAttribute('transform',`translate(${w.dataset.x} 246) rotate(${r})`))};
+function makeBus(){
+ $('busL').innerHTML='';const[,c,d]=COL[trip];
+ bus=g(`<ellipse cx="175" cy="272" rx="180" ry="9" opacity=".25"/>
+ <path d="M4 34Q4 0 38 0H322Q348 0 348 28V236Q348 246 338 246H12Q0 246 0 234V140Q4 90 4 34Z" fill="${c}"/><path d="M322 0Q348 0 348 28V236Q348 246 338 246H12Q0 246 0 234V222H338Q340 100 322 0Z" fill="${d}"/><path d="M14 30Q16 9 40 9H310" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" opacity=".5"/>
+ <rect x="2" y="109" width="345" height="24" fill="#fff6e4"/><rect x="142" y="106" width="66" height="30" rx="6" fill="#1d2430"/><text id="num" x="175" y="130" text-anchor="middle" font-family="'Baloo 2',sans-serif" font-weight="800" font-size="27" fill="#ffd93b">0</text>
+ <defs>${SEATS.map((s,i)=>`<clipPath id="c${i}"><rect x="${s[0]}" y="${s[1]}" width="${s[2]}" height="${s[3]}" rx="12"/></clipPath>`).join('')}<clipPath id="cd"><rect x="10" y="140" width="62" height="66" rx="12"/></clipPath></defs>
+ ${SEATS.map((s,i)=>`<g clip-path="url(#c${i})"><rect x="${s[0]}" y="${s[1]}" width="${s[2]}" height="${s[3]}" class="gl" fill="#cdeffc"/><path d="M${s[0]+8} ${s[1]+s[3]}L${s[0]+42} ${s[1]}H${s[0]+60}L${s[0]+26} ${s[1]+s[3]}Z" fill="#fff" opacity=".55"/><rect x="${s[0]+s[2]/2-22}" y="${s[1]+s[3]-26}" width="44" height="40" rx="10" fill="#5c7fb8"/><g id="p${i}"></g></g><rect id="f${i}" class="free" x="${s[0]}" y="${s[1]}" width="${s[2]}" height="${s[3]}" rx="12" fill="none" stroke="#fff6e4" stroke-width="5"/>`).join('')}
+ <g clip-path="url(#cd)"><rect x="10" y="140" width="62" height="66" fill="#cdeffc"/><g transform="translate(43 186) scale(.68)">${draw('dog')}<path d="M-30 -42Q0 -70 30 -42L36 -36H-36Z" fill="#17324d"/></g><path d="M12 204Q18 184 30 192" stroke="#1d2430" stroke-width="5" fill="none"/></g><rect x="10" y="140" width="62" height="66" rx="12" fill="none" stroke="#fff6e4" stroke-width="5"/>
+ <rect x="82" y="140" width="50" height="102" rx="8" fill="#fff6e4"/><rect x="87" y="146" width="18" height="90" rx="4" fill="#9fdcf3"/><rect x="109" y="146" width="18" height="90" rx="4" fill="#9fdcf3"/>
+ <circle cx="9" cy="220" r="8" fill="#fff3a0"/><rect x="342" y="210" width="6" height="18" fill="#ff7d6e"/>
+ ${[52,288].map(x=>`<path d="M${x-33} 246a33 33 0 0 1 66 0z" fill="#1d2430"/><g class="wh" data-x="${x}"><circle r="26" fill="#2b313c"/><circle r="14" fill="#dfe5ea"/><path d="M-12 0H12M0 -12V12" stroke="#8b96a3" stroke-width="4"/></g>`).join('')}`,$('busL'));
+ bus.addEventListener('pointerdown',()=>{if(playing&&!dark){horn();lastTouch=Date.now();hop()}});
+}
+async function hop(){if(moving||calm)return;await tween(260,k=>moving||placeBus(busX,-9*Math.sin(k*Math.PI)))}
+
+const TRIPS=[['bear','pig','cow','duck','elephant'],['lion','sheep','pig','rabbit','dog'],['panda','frog','bear','cat','cow'],['elephant','duck','pig','sheep','lion'],['rabbit','bear','panda','pig','dog']];
+function makePals(){
+ $('pals').innerHTML='';count=0;
+ pals=TRIPS[trip].map(k=>[Math.random(),k]).sort((a,b)=>a[0]-b[0]).map(([,k],i)=>{
+  const el=g(`<ellipse cy="68" rx="36" ry="7" opacity=".16"/><circle r="66" fill="transparent"/>${draw(k)}`,$('pals')),p={k,i,el,...home(i),seat:null,busy:false};
+  el.setAttribute('class','pal');el.setAttribute('role','button');el.setAttribute('tabindex','0');el.setAttribute('aria-label',`${A[k].n}: put on the bus`);
+  el.addEventListener('keydown',e=>{if(e.key=='Enter'||e.key==' '){e.preventDefault();if(playing&&!p.busy)board(p)}});
+  el.addEventListener('pointerdown',e=>grab(e,p));at(el,p.x,p.y);
+  if(!calm)tween(350,t=>p.busy||at(el,p.x,p.y,.3+.7*t));return p});
+}
+
+/* ---------- dragging: one finger per animal, stray palms are ignored ---------- */
+const held=new Map(),pos=e=>({x:e.clientX/K,y:e.clientY/K});
+function grab(e,p){if(!playing||p.busy||moving)return;e.preventDefault();p.busy=true;const m=pos(e);held.set(e.pointerId,{p,dx:p.x-m.x,dy:p.y-m.y,sx:m.x,sy:m.y});try{svg.setPointerCapture(e.pointerId)}catch(_){}
+ $('pals').append(p.el);at(p.el,p.x,p.y,1.12);svg.classList.add('drag');lastTouch=Date.now();hideHint();note(420+p.i*60,.12,0,'sine',.12)}
+svg.addEventListener('pointermove',e=>{const h=held.get(e.pointerId);if(!h)return;const m=pos(e);h.p.x=m.x+h.dx;h.p.y=m.y+h.dy-(Math.hypot(m.x-h.sx,m.y-h.sy)>12?14:0);at(h.p.el,h.p.x,h.p.y,1.12)});
+const drop=e=>{const h=held.get(e.pointerId);if(!h)return;held.delete(e.pointerId);if(!held.size)svg.classList.remove('drag');lastTouch=Date.now();const p=h.p,m=pos(e);
+ if(p.x>busX-50&&p.x<busX+400&&p.y<road+45){const i=seatAt(p.x,p.y-10),q=pals.find(q=>q.seat&&q.seat.i===i);if(q){wave(q);return back(p)}return board(p)}
+ if(Math.hypot(m.x-h.sx,m.y-h.sy)<14)say(`${A[p.k].n}! ${A[p.k].z}`);
+ back(p)};
+svg.addEventListener('pointerup',drop);svg.addEventListener('pointercancel',drop);
+/* which window is under the animal (with a small margin), or -1 */
+const seatAt=(x,y)=>SEATS.findIndex(s=>x>busX+s[0]-5&&x<busX+s[0]+s[2]+5&&y>road-270+s[1]-5&&y<road-270+s[1]+s[3]+5);
+/* seat taken: whoever sits there waves hello */
+async function wave(q){
+ say(`Hello! ${A[q.k].n} is sitting here.`);note(660,.14,0,'sine',.14);note(880,.2,.14,'sine',.14);
+ if(!q.sit||q.waving)return;q.waving=true;const a=A[q.k];
+ const arm=g(`<path d="M0 0V-26" stroke="#000" stroke-opacity=".18" stroke-width="19" stroke-linecap="round"/><path d="M0 0V-26" stroke="${a.j}" stroke-width="15" stroke-linecap="round"/><circle cy="-38" r="11" fill="${a.c}" stroke="#000" stroke-opacity=".18" stroke-width="2"/>`,q.sit);
+ await tween(1900,k=>{const up=Math.min(1,k*7,(1-k)*7);at(arm,31,28,1,(1-up)*120+(calm?8:8+20*Math.sin(k*34))*up)},k=>k);
+ arm.remove();q.waving=false}
+async function back(p){const x=p.x,y=p.y,h=home(p.i);await tween(300,k=>at(p.el,x+(h.x-x)*k,y+(h.y-y)*k,1.12-.12*k));Object.assign(p,home(p.i));at(p.el,p.x,p.y);p.busy=false}
+const NUM=['','One','Two','Three','Four','Five'];
+async function board(p){
+ const free=SEATS.map((s,i)=>i).filter(i=>!pals.some(q=>q.seat&&q.seat.i===i));
+ const c=i=>[busX+SEATS[i][0]+SEATS[i][2]/2,road-270+SEATS[i][1]+SEATS[i][3]-24];
+ const i=free.sort((a,b)=>Math.hypot(c(a)[0]-p.x,c(a)[1]-p.y)-Math.hypot(c(b)[0]-p.x,c(b)[1]-p.y))[0];
+ p.busy=true;p.seat={i};$('f'+i).classList.remove('free');const x=p.x,y=p.y,[tx,ty]=c(i);
+ await tween(320,k=>at(p.el,x+(tx-x)*k,y+(ty-y)*k,1.12-.34*k));
+ p.el.remove();const s=SEATS[i];at(p.sit=g(draw(p.k),$('p'+i)),s[0]+s[2]/2,s[1]+s[3]-24,.78);
+ count++;$('num').textContent=count;note(520+count*70,.18);note(780+count*70,.25,.09);say(`${A[p.k].n}! ${NUM[count]}!`);hop();lastTouch=Date.now();
+ if(count==5)full();
+}
+async function full(){
+ playing=false;await wait(1700);
+ if(trip==TRIPS.length-1)return bedtime();
+ bell();say('All aboard! Bye bye, bus!');await wait(1500);horn();moving=true;const x0=busX;
+ for(let i=0;i<9;i++)note(70+i*7,.35,i*.25,'sawtooth',.05);
+ await tween(2600,k=>placeBus(x0-(x0+420)*k,calm?0:Math.sin(k*60)*1.5),k=>k*k);
+ trip++;arrive();
+}
+async function arrive(){
+ makeBus();moving=true;placeBus(W+40);makePals();const d=W+40-restX();
+ await tween(1700,k=>placeBus(W+40-d*k),k=>1-(1-k)*(1-k));
+ moving=false;placeBus(restX());bell();say(`${COL[trip][0]} bus!`);playing=true;lastTouch=Date.now();
+}
+async function bedtime(){
+ say('Time for bed.');await tween(3000,k=>{dark=k;$('dk').setAttribute('opacity',k);$('dk2').setAttribute('opacity',k*.55)});
+ svg.classList.add('night');bus.querySelectorAll('.gl').forEach(e=>e.setAttribute('fill','#ffe9a3'));
+ [523,440,392,440,349,392,330,262].forEach((f,i)=>note(f,1,i*.55,'sine',.12));
+ $('top').innerHTML=[0,1,2].map(i=>`<text x="${W/2+60+i*26}" y="${road-290-i*24}" font-size="${24+i*8}" font-weight="800" font-family="'Baloo 2',sans-serif" fill="#fff">z</text>`).join('');
+ await wait(4600);say('Night night, animals.');await wait(1500);$('again').hidden=false;
+}
+
+/* ---------- plane and helicopter ---------- */
+const PLANE=`<path d="M-58 -22L-44 -24L-32 -4H-52Z" fill="#e8483f"/><path d="M-54 -4Q-10 -22 34 -14Q60 -8 58 4Q50 16 10 16Q-34 14 -54 -4Z" fill="#fff"/><path d="M-50 0Q-10 10 58 4Q50 16 10 16Q-34 14 -50 0Z" fill="#cfd9e2"/><path d="M34 -14Q50 -11 54 -4H36Z" fill="#5cbdf0"/>${[-18,-2,14].map(x=>`<circle cx="${x}" cy="-5" r="5" fill="#5cbdf0"/>`).join('')}<path d="M8 4L-22 32H-6L26 6Z" fill="#e8483f"/>`;
+const HELI=`<path d="M-62 -14L-6 -10V4Z" fill="#dd9c00"/><circle cx="-62" cy="-12" r="11" fill="none" stroke="#17324d" stroke-width="4"/><path d="M-16 -8Q-10 -26 14 -26Q46 -24 46 4Q42 20 12 20Q-16 18 -16 -8Z" fill="#ffc61f"/><path d="M16 -20Q40 -18 40 2H16Z" fill="#bdeafc"/><path d="M-12 32H40M0 20V32M28 20V32" stroke="#17324d" stroke-width="4" stroke-linecap="round"/><rect x="11" y="-38" width="5" height="13" fill="#17324d"/><rect class="rot" x="-36" y="-42" width="100" height="6" rx="3" fill="#17324d"/>`;
+let fl=0;
+async function flyers(){for(;;){
+ await wait(2500);const heli=fl++%2;if(dark)return;
+ const f=g(`<rect x="-75" y="-55" width="150" height="100" fill="transparent"/>`+(heli?HELI:PLANE),$('fly')),rot=f.querySelector('.rot');let spin=0,busy=false;const y=port?Math.max(60,(road-280)*.5):52;
+ f.addEventListener('pointerdown',async()=>{if(busy||!playing)return;busy=true;lastTouch=Date.now();say(heli?'Helicopter!':'Plane!');if(heli)for(let i=0;i<8;i++)note(110,.08,i*.1,'square',.07);else note(220,.9,0,'triangle',.16,700);if(!calm)await tween(1000,k=>spin=k);spin=0;busy=false});
+ await tween(15000,k=>{const s=Math.sin(spin*Math.PI);at(f,-90+(W+180)*k,y+Math.sin(k*18)*6-s*22,1,heli?-Math.sin(spin*2*Math.PI)*22:-360*spin);if(rot&&!calm){const q=Math.abs(Math.cos(k*260));rot.setAttribute('width',100*q);rot.setAttribute('x',14-50*q)}f.style.opacity=1-dark},k=>k);f.remove()}}
+
+/* ---------- a hand shows what to do after a quiet spell ---------- */
+let hint;const hideHint=()=>{hint&&hint.remove();hint=null};
+setInterval(async()=>{if(!playing||hint||held.size||Date.now()-lastTouch<7000)return;const p=pals.find(p=>!p.seat&&!p.busy);if(!p)return;
+ const h=hint=g(`<path d="M-7 0a7 7 0 0 1 14 0V22L24 27Q32 30 30 40L25 60H-4L-20 38Q-22 28 -7 34Z" fill="#fff" stroke="#17324d" stroke-width="4" stroke-linejoin="round"/>`,$('top'));h.style.pointerEvents='none';
+ const S=SEATS[SEATS.findIndex((_,i)=>!pals.some(q=>q.seat&&q.seat.i===i))],tx=busX+S[0]+S[2]/2,ty=road-270+S[1]+S[3]/2;at(h,p.x,p.y);await wait(400);await tween(1500,k=>at(h,p.x+(tx-p.x)*k,p.y+(ty-p.y)*k));await wait(400);if(hint===h)hideHint();lastTouch=Date.now()-2000},500);
+
+/* ---------- start and end ---------- */
+$('play').addEventListener('click',()=>{try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();ac.resume()}catch(e){}
+ $('start').hidden=true;playing=true;lastTouch=Date.now()-3000;bell();say('Red bus!')});
+const ag=$('again');let ht;
+const restart=()=>{ag.hidden=true;ag.classList.remove('hold');dark=0;trip=0;svg.classList.remove('night');$('top').innerHTML='';scene();$('fly').innerHTML='';flyers();arrive()};
+ag.addEventListener('pointerdown',()=>{ag.classList.add('hold');ht=setTimeout(restart,2000)});
+for(const x of['pointerup','pointerleave','pointercancel'])ag.addEventListener(x,()=>{clearTimeout(ht);ag.classList.remove('hold')});
+ag.addEventListener('keydown',e=>{if(e.key=='Enter')restart()});
+for(const x of['contextmenu','gesturestart','dblclick'])document.addEventListener(x,e=>e.preventDefault());
+document.addEventListener('touchmove',e=>e.preventDefault(),{passive:false});
+addEventListener('resize',()=>{scene()});
+scene();makeBus();placeBus(restX());makePals();flyers();
+}
+</script></body></html>

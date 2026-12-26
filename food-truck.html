@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en-GB"><head><meta charset="utf-8">
+<title>Food truck</title>
+<meta name="claude:search" content="Food truck is a gentle delivery game for toddlers. Drag food such as honey, carrots and pizza onto a turquoise food truck, drive to the hungry animals, then give each one the food shown in its thought bubble. Five short rounds, then night falls and everyone sleeps. A bright cartoon feeding and matching game.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<style>@font-face{font-family:"Baloo 2";font-weight:400 800;font-display:block;src:url(baloo2.woff2) format("woff2")}</style>
+<style>
+:root{color-scheme:light}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none;background:#86d3f5;color:#17324d;font:600 17px/1.4 "Baloo 2",ui-rounded,system-ui,sans-serif;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:none}
+svg{display:block}#s{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
+.pal{cursor:grab}.pal:focus-visible,button:focus-visible{outline:4px solid #17324d;outline-offset:4px}
+.shut{display:none}.night .open{display:none}.night .shut{display:inline}
+#start{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;padding:max(5vh,14px) 20px 20px;text-align:center;pointer-events:none}
+#start *{pointer-events:auto}
+h1{font-size:min(42px,11vw);font-weight:800;line-height:1;margin:0 0 12px}
+button{font:inherit;border:0;cursor:pointer;touch-action:manipulation}
+#play{background:#17324d;color:#fff;font-size:26px;font-weight:800;padding:12px 44px;border-radius:40px;min-height:64px}
+#start p{position:absolute;bottom:10px;left:20px;right:20px;margin:0 auto;max-width:360px;background:#fff;border-radius:16px;padding:8px 14px;font-size:15px}
+#again{position:fixed;left:50%;top:11%;transform:translateX(-50%);min-height:52px;padding:8px 24px;border-radius:30px;color:#fff;background:linear-gradient(90deg,#6b7fd0 50%,#33448a 50%) 100% 0/200% 100%;white-space:nowrap}
+#again.hold{background-position:0 0;transition:background-position 2s linear}
+[hidden]{display:none!important}
+</style></head><body>
+<svg id="s" role="application" aria-label="Food truck game. Drag the food onto the truck, then to the animal that wants it."><g id="bg"></g><g id="front"></g><g id="truck"></g><g id="pals"></g><g id="table"></g><g id="items"></g><g id="top" pointer-events="none"></g></svg>
+<div id="start"><h1>Food truck</h1><button id="play">Play</button><p>Grown-ups: load the food, then feed the animals. Five trips, then bedtime.</p></div>
+<button id="again" hidden>Grown-ups: hold to play again</button>
+<script>
+{
+const $=i=>document.getElementById(i),svg=$('s'),NS='http://www.w3.org/2000/svg';
+const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const g=(html,parent)=>{const e=document.createElementNS(NS,'g');e.innerHTML=html;parent&&parent.append(e);return e};
+const at=(e,x,y,s=1,r=0)=>e.setAttribute('transform',`translate(${x} ${y}) rotate(${r}) scale(${s})`);
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+const ease=t=>t<.5?2*t*t:1-2*(1-t)*(1-t);
+const tween=(ms,fn,e=ease)=>new Promise(r=>{const t0=performance.now();const f=t=>{const k=Math.min(1,Math.max(0,(t-t0)/ms));fn(e(k));k<1?requestAnimationFrame(f):r()};requestAnimationFrame(f)});
+
+/* ---------- sound ---------- */
+let ac;
+const note=(f,d=.2,when=0,type='sine',v=.18,to)=>{if(!ac)return;const t=ac.currentTime+when,o=ac.createOscillator(),a=ac.createGain();o.type=type;o.frequency.setValueAtTime(f,t);if(to)o.frequency.exponentialRampToValueAtTime(to,t+d);a.gain.setValueAtTime(.0001,t);a.gain.exponentialRampToValueAtTime(v,t+.015);a.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(a).connect(ac.destination);o.start(t);o.stop(t+d+.05)};
+const say=t=>{try{const y=window.speechSynthesis;if(!y)return;y.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='en-GB';u.rate=.85;u.pitch=1.15;const v=(l=>l.find(v=>v.localService&&v.lang.replace('_','-')==='en-GB')||(navigator.onLine?l.find(v=>v.lang.replace('_','-')==='en-GB'):l.find(v=>v.localService&&/^en/.test(v.lang))))(y.getVoices());if(v)u.voice=v;y.speak(u)}catch(e){}};
+
+/* ---------- animals ---------- */
+const A={
+ bear:{n:'Bear',z:'Grrr!',c:'#a5683a',i:'#e9bd8c',j:'#ffcf33',e:'round',m:1},
+ pig:{n:'Pig',z:'Oink oink!',c:'#ff9fb5',i:'#f4738f',j:'#3f8fe0',e:'point',snout:1},
+ cow:{n:'Cow',z:'Moo!',c:'#fffaf0',i:'#ffb9b0',j:'#3aa557',e:'side',ec:'#4a3a35',horn:1,patch:1,m:1},
+ sheep:{n:'Sheep',z:'Baa!',c:'#5a4a4a',i:'#7a6666',j:'#fff6e4',e:'side',wool:1,m:1,lt:1},
+ duck:{n:'Duck',z:'Quack quack!',c:'#ffd93b',i:'#ff8d1f',j:'#e8483f',bill:1},
+ cat:{n:'Cat',z:'Meow!',c:'#f59a3c',i:'#ffe0b8',j:'#7a55c7',e:'point',m:1,wh:1},
+ dog:{n:'Dog',z:'Woof woof!',c:'#e8c08a',i:'#fff1d9',j:'#e8483f',e:'flop',ec:'#8a5a34',m:1},
+ rabbit:{n:'Rabbit',z:'Hop hop!',c:'#d9d3dc',i:'#ffb8c8',j:'#2fb1a8',e:'long',m:1,mc:'#fff'},
+ lion:{n:'Lion',z:'Roar!',c:'#f8bf4b',i:'#ffe9b8',j:'#3f8fe0',e:'round',mane:1,m:1},
+ elephant:{n:'Elephant',z:'Toot toot!',c:'#93a8bd',i:'#d3a9b8',j:'#ffcf33',e:'big',trunk:1},
+ frog:{n:'Frog',z:'Ribbit!',c:'#5fbf4a',i:'#a9e48a',j:'#ff8d1f',frog:1},
+ panda:{n:'Panda',z:'Munch munch!',c:'#ffffff',i:'#33333b',j:'#e8483f',e:'round',ec:'#33333b',m:1,mc:'#fff',eye:1}
+};
+const two=f=>f(-1)+f(1);
+const draw=k=>{const a=A[k],ec=a.ec||a.c;let h='';
+ h+=`<path d="M-32 62V38Q-32 12 0 12T32 38V62Z" fill="${a.j}"/><path d="M12 14Q32 20 32 38V62H18V38Q18 22 12 14Z" fill="#000" opacity=".12"/>`;
+ h+=two(s=>`<ellipse cx="${s*15}" cy="62" rx="13" ry="7" fill="${a.c}"/>`);
+ if(a.wool)h+=[0,45,90,135,180,225,270,315].map(d=>`<circle cx="${28*Math.cos(d*Math.PI/180)}" cy="${-20+28*Math.sin(d*Math.PI/180)}" r="15" fill="#fff6e4"/>`).join('');
+ if(a.mane)h+=[...Array(12)].map((_,i)=>`<circle cx="${32*Math.cos(i*.5236)}" cy="${-18+32*Math.sin(i*.5236)}" r="12" fill="#c8641c"/>`).join('');
+ if(a.e=='round')h+=two(s=>`<circle cx="${s*26}" cy="-44" r="13" fill="${ec}"/><circle cx="${s*26}" cy="-43" r="7" fill="${a.ec?ec:a.i}"/>`);
+ if(a.e=='big')h+=two(s=>`<ellipse cx="${s*36}" cy="-22" rx="21" ry="26" fill="${ec}"/><ellipse cx="${s*37}" cy="-21" rx="13" ry="18" fill="${a.i}"/>`);
+ if(a.e=='point')h+=two(s=>`<path d="M${s*8} -46Q${s*24} -68 ${s*34} -62Q${s*38} -44 ${s*32} -28Z" fill="${ec}"/><path d="M${s*18} -46Q${s*26} -56 ${s*30} -55Q${s*32} -46 ${s*29} -36Z" fill="${a.i}"/>`);
+ if(a.e=='side')h+=two(s=>`<ellipse cx="${s*37}" cy="-28" rx="14" ry="8" transform="rotate(${s*18} ${s*37} -28)" fill="${ec}"/>`);
+ if(a.e=='long')h+=two(s=>`<ellipse cx="${s*14}" cy="-58" rx="9" ry="24" transform="rotate(${s*8} ${s*14} -58)" fill="${ec}"/><ellipse cx="${s*14}" cy="-57" rx="4.5" ry="17" transform="rotate(${s*8} ${s*14} -57)" fill="${a.i}"/>`);
+ if(a.horn)h+=two(s=>`<path d="M${s*12} -48Q${s*26} -50 ${s*24} -64Q${s*10} -62 ${s*8} -48Z" fill="#e6cf9c"/>`);
+ if(a.frog)h+=two(s=>`<circle cx="${s*17}" cy="-46" r="13" fill="${a.c}"/>`);
+ h+=`<ellipse cx="0" cy="-18" rx="${a.wool?25:34}" ry="${a.wool?28:32}" fill="${a.c}"/>`;
+ if(a.wool)h+=`<ellipse cx="0" cy="-44" rx="20" ry="10" fill="#fff6e4"/>`;
+ if(a.patch)h+=`<path d="M4 -49Q34 -46 33 -20Q22 -8 10 -20Q2 -34 4 -49Z" fill="#4a3a35"/>`;
+ if(a.eye)h+=two(s=>`<ellipse cx="${s*14}" cy="-22" rx="10" ry="12" transform="rotate(${s*25} ${s*14} -22)" fill="#33333b"/>`);
+ if(a.e=='flop')h+=two(s=>`<path d="M${s*16} -48Q${s*42} -52 ${s*42} -14Q${s*36} -2 ${s*28} -14Q${s*28} -34 ${s*16} -48Z" fill="${ec}"/>`);
+ if(a.m)h+=`<ellipse cx="0" cy="-6" rx="17" ry="13" fill="${a.mc||a.i}"/><ellipse cx="0" cy="-12" rx="6" ry="4.5" fill="#3a2a2a"/><path d="M-7 -4Q0 4 7 -4" fill="none" stroke="#3a2a2a" stroke-width="2.5" stroke-linecap="round"/>`;
+ if(a.snout)h+=`<ellipse cx="0" cy="-10" rx="15" ry="11" fill="${a.i}"/>${two(s=>`<ellipse cx="${s*5}" cy="-10" rx="2.6" ry="4" fill="#a83c58"/>`)}<path d="M-7 5Q0 10 7 5" fill="none" stroke="#a83c58" stroke-width="2.5" stroke-linecap="round"/>`;
+ if(a.bill)h+=`<path d="M-20 -10Q0 -22 20 -10Q14 4 0 4T-20 -10Z" fill="${a.i}"/><path d="M-17 -8Q0 -2 17 -8" fill="none" stroke="#c45f0c" stroke-width="2.5"/><path d="M-3 -49Q-10 -62 2 -62Q0 -56 8 -58Q8 -50 3 -49Z" fill="${a.c}"/>`;
+ if(a.trunk)h+=`<path d="M-9 -16Q0 -20 9 -16Q9 4 14 12Q22 16 22 8" fill="none" stroke="#7e94aa" stroke-width="3"/><path d="M-8 -14Q0 -18 8 -14Q8 6 18 8Q22 16 12 18Q-8 16 -8 -14Z" fill="#a4b7ca"/>`;
+ if(a.frog)h+=`<path d="M-20 -8Q0 10 20 -8" fill="none" stroke="#28662a" stroke-width="3.5" stroke-linecap="round"/>`;
+ if(a.wh)h+=two(s=>`<path d="M${s*18} -8L${s*38} -12M${s*18} -4L${s*38} -2" stroke="#8a4b12" stroke-width="2"/>`);
+ const ex=a.frog?17:13,ey=a.frog?-47:-26,w=a.lt||a.eye;
+ h+=two(s=>`<g class="open"><circle cx="${s*ex}" cy="${ey}" r="${w||a.frog||a.patch?7:6}" fill="${w||a.frog||a.patch?'#fff':'#2a2024'}"/><circle cx="${s*ex}" cy="${ey}" r="4.5" fill="#2a2024"/><circle cx="${s*ex+1.8}" cy="${ey-2}" r="1.8" fill="#fff"/></g><path class="shut" d="M${s*ex-6} ${ey}q6 6 12 0" fill="none" stroke="${w?'#fff':a.patch&&s>0?'#fff':'#2a2024'}" stroke-width="3" stroke-linecap="round"/>`);
+ h+=two(s=>`<circle cx="${s*24}" cy="-10" r="5" fill="#ff6f7d" opacity=".35"/>`);
+ return h};
+
+/* ---------- food, each about 80 wide around 0,0 ---------- */
+const leaf='<path d="M2 -26Q8 -44 26 -40Q22 -24 2 -26Z" fill="#4aa84f"/>',ln=(d,c,w=3)=>`<path d="${d}" stroke="${c}" stroke-width="${w}" fill="none" stroke-linecap="round"/>`;
+const F={
+ honey:{n:'some honey',s:'Honey!',d:`<path d="M-30 -18H30Q42 4 30 34H-30Q-42 4 -30 -18Z" fill="#e8963a"/><path d="M14 -18H30Q42 4 30 34H14Q26 6 14 -18Z" fill="#c4721c"/><path d="M-34 -26H34V-12Q30 -2 24 -12Q18 -2 14 10Q6 12 6 -4Q0 -10 -6 -6Q-14 6 -20 -6Q-30 -2 -34 -14Z" fill="#ffd23f"/><circle cx="0" cy="18" r="10" fill="#fff6e4"/><circle cx="0" cy="18" r="5" fill="#ffc91f"/>`},
+ carrot:{n:'a carrot',s:'Carrot!',d:`<g transform="rotate(35)"><path d="M-4 -24Q-22 -44 -8 -50Q0 -42 0 -30Q4 -52 14 -46Q18 -38 4 -24Z" fill="#4aa84f"/><path d="M-19 -18Q0 -34 19 -18Q16 18 0 46Q-16 18 -19 -18Z" fill="#ff8420"/><path d="M8 -25Q15 -23 19 -18Q16 18 0 46Q12 4 8 -25Z" fill="#d86708"/>${ln('M-14 -6H-2M-10 8H0','#d86708')}</g>`},
+ apple:{n:'an apple',s:'Apple!',d:`${ln('M0 -22Q0 -34 6 -40','#8a5a34',5)}${leaf}<path d="M0 -20Q-36 -34 -38 2Q-34 40 -10 38Q0 34 10 38Q34 40 38 2Q36 -34 0 -20Z" fill="#e3342b"/><path d="M22 -25Q38 -20 38 2Q34 40 10 38Q32 14 22 -25Z" fill="#b3221c"/><ellipse cx="-20" cy="-4" rx="6" ry="11" transform="rotate(20 -20 -4)" fill="#fff" opacity=".6"/>`},
+ fish:{n:'a fish',s:'Fish!',d:`<path d="M18 0L44 -22Q38 0 44 22Z" fill="#2f78b8"/><path d="M-42 2Q-18 -28 26 0Q-18 32 -42 2Z" fill="#59a9e0"/><path d="M-42 2Q-18 32 26 0Q-10 12 -42 2Z" fill="#c9e8fa"/><path d="M-10 -17Q2 -32 12 -10Z" fill="#2f78b8"/><circle cx="-24" cy="-3" r="5" fill="#fff"/><circle cx="-25" cy="-3" r="2.8"/>${ln('M-10 -8q6 8 0 16M4 -7q5 6 0 13','#2f78b8')}`},
+ banana:{n:'a banana',s:'Banana!',d:`<path d="M-34 -26Q-28 28 34 24Q42 18 36 10Q-8 10 -22 -32Q-30 -38 -34 -26Z" fill="#ffd93b"/><path d="M-34 -26Q-28 28 34 24L38 20Q-16 22 -31 -32Z" fill="#e6b41a"/><path d="M-34 -26L-36 -40L-26 -42L-22 -32Z" fill="#8a6a24"/><path d="M34 24Q42 18 36 10L42 12L42 22Z" fill="#8a6a24"/>`},
+ corn:{n:'some sweetcorn',s:'Sweetcorn!',d:`<path d="M0 -44Q24 -30 20 26H-20Q-24 -30 0 -44Z" fill="#ffd23f"/>${[-26,-13,0,13].map((y,j)=>[-12,0,12].map(x=>`<circle cx="${x}" cy="${y}" r="5.5" fill="${(x+j)%2?'#ffe57a':'#f0b51f'}"/>`).join('')).join('')}<path d="M-34 -8Q-26 30 0 42Q-2 10 -34 -8Z" fill="#5fbf4a"/><path d="M34 -8Q26 30 0 42Q2 10 34 -8Z" fill="#3f9640"/>`},
+ pizza:{n:'some pizza',s:'Pizza!',d:`<path d="M-38 -24Q0 -44 38 -24L0 44Z" fill="#ffd36b"/><path d="M-40 -22Q0 -46 40 -22L36 -10Q0 -30 -36 -10Z" fill="#d18a3f"/><circle cx="-12" cy="-8" r="8" fill="#e3342b"/><circle cx="14" cy="-4" r="8" fill="#e3342b"/><circle cx="0" cy="16" r="7" fill="#e3342b"/><path d="M-2 -14l8 -4M4 6l8 2" stroke="#4aa84f" stroke-width="5" stroke-linecap="round"/>`},
+ berry:{n:'a strawberry',s:'Strawberry!',d:`<path d="M0 42Q-40 14 -34 -14Q-20 -32 0 -22Q20 -32 34 -14Q40 14 0 42Z" fill="#f0405a"/><path d="M22 -25Q34 -20 34 -14Q40 14 0 42Q26 8 22 -25Z" fill="#c9263f"/><path d="M-26 -24L-10 -26L0 -40L10 -26L26 -24L12 -14L0 -6L-12 -14Z" fill="#4aa84f"/><g fill="#ffe28a"><circle cx="-18" cy="-2" r="2.6"/><circle cx="0" cy="6" r="2.6"/><circle cx="17" cy="-2" r="2.6"/><circle cx="-9" cy="18" r="2.6"/><circle cx="9" cy="19" r="2.6"/></g>`},
+ melon:{n:'some watermelon',s:'Watermelon!',d:`<path d="M-44 -14A44 44 0 0 0 44 -14Z" fill="#35a853"/><path d="M-38 -14A38 38 0 0 0 38 -14Z" fill="#e8f7d0"/><path d="M-33 -14A33 33 0 0 0 33 -14Z" fill="#f0405a"/><g fill="#3a2020"><ellipse cx="-16" cy="-4" rx="2.6" ry="4.5"/><ellipse cx="0" cy="-2" rx="2.6" ry="4.5"/><ellipse cx="16" cy="-4" rx="2.6" ry="4.5"/><ellipse cx="-8" cy="8" rx="2.6" ry="4.5"/><ellipse cx="8" cy="8" rx="2.6" ry="4.5"/></g>`},
+ cake:{n:'a cupcake',s:'Cupcake!',d:`<path d="M-28 4H28L20 42H-20Z" fill="#59a9e0"/><path d="M-14 4L-10 42M0 4V42M14 4L10 42" stroke="#fff" stroke-width="4"/><path d="M-36 6Q-40 -12 -24 -14Q-22 -30 0 -32Q22 -30 24 -14Q40 -12 36 6Z" fill="#ff9fc4"/><circle cx="0" cy="-36" r="9" fill="#e3342b"/><path d="M-20 -6l6 -3M-2 -14l6 3M16 -4l6 -3M2 -1l5 -2" stroke="#fff" stroke-width="4" stroke-linecap="round"/>`},
+ sausage:{n:'a sausage',s:'Sausage!',d:`<g transform="rotate(-25)"><rect x="-40" y="-14" width="80" height="28" rx="14" fill="#b85c38"/><path d="M-40 2a14 14 0 0 0 14 12H26a14 14 0 0 0 14 -12Z" fill="#8f4224"/>${ln('M-20 -8l6 10M-2 -8l6 10M16 -8l6 10','#6f2f16')}</g>`},
+ sandwich:{n:'a sandwich',s:'Sandwich!',d:`<path d="M-42 18L0 -34L42 18Z" fill="#f2c987"/><path d="M-34 14L0 -28L34 14Z" fill="#fff1d2"/><path d="M-42 18H42V24H-42Z" fill="#fff1d2"/><path d="M-44 24q8 9 15 0t15 0t15 0t14 0t15 0t14 0v5h-88z" fill="#5fbf4a"/><path d="M-42 28H42V33H-42Z" fill="#ffc91f"/><path d="M-42 33H42V42H-42Z" fill="#f2c987"/>`}
+};
+/* rounds: [animal, what it wants] */
+const R=[[['bear','honey'],['rabbit','carrot']],[['pig','apple'],['cat','fish']],[['elephant','banana'],['cow','corn']],[['lion','pizza'],['frog','berry'],['panda','melon']],[['pig','cake'],['dog','sausage'],['duck','sandwich']]];
+const mix=a=>a.map(x=>[Math.random(),x]).sort((p,q)=>p[0]-q[0]).map(x=>x[1]);
+const cloud=(x,y,s,o=1)=>`<path transform="translate(${x} ${y}) scale(${s})" opacity="${o}" d="M-50 20a18 18 0 0 1 4-35a28 28 0 0 1 50-10a22 22 0 0 1 36 14a16 16 0 0 1 4 31z" fill="#fff"/>`;
+const tree=(x,y,s)=>`<g transform="translate(${x} ${y}) scale(${s})"><rect x="-5" y="-30" width="10" height="34" fill="#8a5a34"/><circle cy="-54" r="30" fill="#4aa84f"/><path d="M8 -83A30 30 0 0 1 0 -24Q28 -46 8 -83Z" fill="#37893f"/></g>`;
+const house=(x,y,c,r)=>`<g transform="translate(${x} ${y})"><rect x="-34" y="-70" width="68" height="74" fill="${c}"/><rect x="18" y="-70" width="16" height="74" fill="#000" opacity=".1"/><path d="M-42 -68L0 -108L42 -68Z" fill="${r}"/><rect x="-24" y="-56" width="18" height="20" rx="2" fill="#fff6c9"/><rect x="6" y="-56" width="18" height="20" rx="2" fill="#fff6c9"/><path d="M-9 4V-18a9 9 0 0 1 18 0V4Z" fill="${r}"/></g>`;
+const horn=()=>{for(const w of[0,.28]){note(392,.2,w,'triangle',.2);note(494,.2,w,'triangle',.16)}};
+const crunch=()=>{for(let i=0;i<3;i++)note(150-i*20,.06,i*.045,'square',.06)};
+
+/* ---------- scene ---------- */
+let W=390,H=670,K=1,port=true,road=400,tx=0,round=0,phase='load',playing=false,items=[],pals=[],dark=0,off=0,driving=false,lastTouch=0;
+const STEP=300,n=()=>R[round].length;
+const tableAt=i=>({x:W/2+(i-(n()-1)/2)*(port?122:170),y:port?H-140:H-88}),slotAt=i=>({x:tx+218+(i-(n()-1)/2)*(n()==3?74:92),y:road-235+104}),palAt=i=>({x:W/2+(i-(n()-1)/2)*(port?(n()==3?126:170):196),y:port?H-84:H-72});
+const bub=()=>port?[0,-104]:[66,-46];
+function scene(){
+ const w=innerWidth,h=innerHeight;port=h>w;K=port?Math.min(w/390,h/670):Math.min(w/640,h/450);W=w/K;H=h/K;road=port?H-262:H-168;tx=(W-350)/2;const hz=road-90;
+ svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
+ $('bg').innerHTML=`<defs><linearGradient id="sky" x2="0" y2="1"><stop stop-color="#5cbdf0"/><stop offset="1" stop-color="#d5f3ff"/></linearGradient><linearGradient id="dusk" x2="0" y2="1"><stop stop-color="#121a4a"/><stop offset="1" stop-color="#4a4d9c"/></linearGradient></defs><rect width="${W}" height="${hz+40}" fill="url(#sky)"/><circle cx="16" cy="14" r="56" fill="#ffe98a" opacity=".5"/><circle cx="16" cy="14" r="40" fill="#ffd93b"/>${cloud(W-50,100,.9)}${cloud(W*.2,140,.75,.85)}
+ <g id="dk" opacity="${dark}"><rect width="${W}" height="${hz+40}" fill="url(#dusk)"/><path d="M50 24a30 30 0 1 0 26 46a24 24 0 0 1 -26 -46z" fill="#fff3b8"/>${[...Array(22)].map((_,i)=>`<circle cx="${(i*83+20)%W}" cy="${(i*47+14)%Math.max(60,hz-60)}" r="${1.5+i%3*.7}" fill="#fff"/>`).join('')}</g>
+ <path d="M0 ${hz-30}Q${W*.25} ${hz-100} ${W*.55} ${hz-30}T${W} ${hz-60}V${road}H0Z" fill="#a9dd86"/><rect y="${hz-2}" width="${W}" height="60" fill="#7cc860"/>
+ <g id="strip">${[...Array(Math.ceil(W/STEP)+2)].map((_,i)=>house((i-1)*STEP+40,hz+20,['#ffe3b0','#ffc2b0'][0],'#d9553f')+tree((i-1)*STEP+118,hz+26,.85)+house((i-1)*STEP+192,hz+20,'#fff','#2f8f9d')+tree((i-1)*STEP+266,hz+26,.65)).join('')}</g>
+ <rect y="${road-56}" width="${W}" height="84" fill="#5b6675"/><rect y="${road-56}" width="${W}" height="7" fill="#c9ced4"/><g id="lines"><path d="M${-STEP} ${road-16}H${W+STEP}" stroke="#fff" stroke-width="5" stroke-dasharray="34 26"/></g>`;
+ $('front').innerHTML=`<rect y="${road+22}" width="${W}" height="${H-road}" fill="#8fd070"/><rect y="${road+22}" width="${W}" height="9" fill="#b5e394"/><g id="tufts" stroke="#6bbb52" stroke-width="4" stroke-linecap="round" fill="none">${[...Array(Math.ceil(W/STEP)+2)].map((_,i)=>[30,130,235].map((q,j)=>`<path d="M${(i-1)*STEP+q} ${road+60+j*52}l-5 -10m5 10v-13m0 13l5 -10"/>`).join('')).join('')}</g><rect id="dk2" y="${hz-110}" width="${W}" height="${H}" fill="#1b2360" opacity="${dark*.55}"/>`;
+ const ty=port?H-104:H-56;
+ $('table').innerHTML=`<rect x="-10" y="${ty}" width="${W+20}" height="${H-ty+10}" fill="#fff6e4"/>${[...Array(Math.ceil(W/44)+1)].map((_,i)=>`<rect x="${i*44}" y="${ty}" width="22" height="${H-ty+10}" fill="#e3342b" opacity=".32"/>`).join('')}<rect x="-10" y="${ty+26}" width="${W+20}" height="22" fill="#e3342b" opacity=".32"/><rect x="-10" y="${ty-4}" width="${W+20}" height="9" rx="4" fill="#fff"/>`;
+ at($('table'),0,phase=='load'?0:H);place();scroll();
+}
+const scroll=()=>{const o=off%STEP;at($('strip'),o,0);at($('lines'),off%60,0);at($('tufts'),o,0)};
+function place(b=0){
+ at($('truck'),tx,road-235+b);
+ items.forEach(p=>{if(p.busy||p.st=='gone')return;Object.assign(p,p.st=='table'?tableAt(p.i):slotAt(p.slot));at(p.el,p.x,p.y+(p.st=='truck'?b:0),p.st=='truck'?.8:1.12)});
+ pals.forEach(q=>{if(q.busy)return;Object.assign(q,palAt(q.i));at(q.el,q.x,q.y);const[a,c]=bub();at(q.b,a,c);q.tail.setAttribute('d',port?'M-9 27L0 43L9 27Z':'M-27 -4L-42 6L-24 12Z')})
+}
+/* faces left, hatch on the pavement side */
+$('truck').innerHTML=`<ellipse cx="175" cy="237" rx="180" ry="9" opacity=".25"/><path d="M88 22Q88 8 102 8H332Q346 8 346 22V210H88Z" fill="#2fb1a8"/><path d="M328 8H332Q346 8 346 22V210H88V188H328Z" fill="#1f8a83"/><path d="M92 66H48Q36 66 30 80L14 128Q4 132 4 146V198Q4 210 16 210H92Z" fill="#2fb1a8"/><path d="M4 188H92V210H16Q4 210 4 198Z" fill="#1f8a83"/><clipPath id="cb"><path d="M84 78H52Q44 78 40 88L28 128H84Z"/></clipPath><g clip-path="url(#cb)"><rect x="20" y="70" width="70" height="60" fill="#cdeffc"/><g transform="translate(60 124) scale(.52)">${draw('bear')}<path d="M-26 -40Q-40 -72 -12 -66Q0 -80 14 -66Q40 -72 26 -40Z" fill="#fff"/></g></g><path d="M84 78H52Q44 78 40 88L28 128H84Z" fill="none" stroke="#fff6e4" stroke-width="5"/><rect x="60" y="142" width="18" height="6" rx="3" fill="#1f8a83"/><circle cx="12" cy="162" r="8" fill="#fff3a0"/>
+ <rect x="104" y="50" width="228" height="96" rx="6" fill="#23434f"/><rect class="gl" x="108" y="54" width="220" height="90" rx="4" fill="#fff0c2"/><rect x="96" y="140" width="244" height="13" rx="5" fill="#fff6e4"/>${[...Array(8)].map((_,i)=>`<path d="M${98+i*30} 34h30v20a15 15 0 0 1 -30 0z" fill="${i%2?'#fff':'#e3342b'}"/>`).join('')}<rect x="94" y="28" width="248" height="9" rx="4" fill="#fff6e4"/>
+ <g transform="translate(218 172)"><path d="M-20 -8A20 20 0 0 0 20 -8Z" fill="#ffd23f"/><path d="M-14 -11q-4 -7 0 -12M0 -11q-4 -7 0 -12M14 -11q-4 -7 0 -12" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round"/></g>
+ ${[52,282].map(x=>`<path d="M${x-32} 210a32 32 0 0 1 64 0z" fill="#17324d"/><g class="wh" data-x="${x}" transform="translate(${x} 210)"><circle r="25" fill="#2b313c"/><circle r="13" fill="#dfe5ea"/><path d="M-11 0H11M0 -11V11" stroke="#8b96a3" stroke-width="4"/></g>`).join('')}`;
+$('truck').addEventListener('pointerdown',()=>{if(playing&&!held.size){horn();lastTouch=Date.now()}});
+
+/* ---------- each round: load the food, drive, feed the animals ---------- */
+function stock(){
+ $('items').innerHTML='';$('pals').innerHTML='';pals=[];phase='load';
+ items=mix(R[round].map(r=>r[1])).map((f,i)=>{const el=g(`<circle r="58" fill="transparent"/><g>${F[f].d}</g>`,$('items')),p={f,i,el,st:'table',busy:false};
+  el.setAttribute('class','pal');el.setAttribute('role','button');el.setAttribute('tabindex','0');el.setAttribute('aria-label',F[f].s.slice(0,-1));
+  el.addEventListener('keydown',e=>{if((e.key=='Enter'||e.key==' ')&&playing&&!p.busy){e.preventDefault();if(p.st=='table')load(p);else feed(p,pals.find(q=>q.w===p.f))}});
+  el.addEventListener('pointerdown',e=>grab(e,p));return p});
+}
+function guests(){
+ pals=mix(R[round]).map(([k,w],i)=>{const el=g(`<ellipse cy="68" rx="36" ry="7" opacity=".16"/><g class="who">${draw(k)}</g><g class="b"><path class="tl" fill="#fff"/><circle r="36" fill="#fff"/><g transform="scale(.62)">${F[w].d}</g></g>`,$('pals')),q={k,w,i,el,who:el.querySelector('.who'),b:el.querySelector('.b'),tail:el.querySelector('.tl'),fed:false};
+  el.addEventListener('pointerdown',()=>{if(!playing||held.size)return;lastTouch=Date.now();say(q.fed?`${A[k].n}! ${A[k].z}`:`${A[k].n} wants ${F[w].n}.`);wiggle(q,6)});return q});
+}
+const wiggle=(q,a)=>calm?0:tween(600,k=>q.who.setAttribute('transform',`rotate(${a*Math.sin(k*18)*(1-k)})`),k=>k);
+async function drive(ms){
+ driving=true;const o0=off,D=STEP*4;horn();for(let i=0;i<8;i++)note(80+i%3*8,.3,.3+i*.3,'sawtooth',.03);
+ await tween(ms,k=>{off=o0+D*k;scroll();const b=calm?0:Math.sin(k*70)*2;place(b);if(!calm)$('truck').querySelectorAll('.wh').forEach(w=>w.setAttribute('transform',`translate(${w.dataset.x} 210) rotate(${-D*k*2.3})`))});
+ driving=false;off%=STEP*60;place();
+}
+const slideIn=(e,a,b,ms=700)=>tween(ms,k=>at(e,a+(b-a)*k,0));
+async function load(p){
+ p.busy=true;p.slot=items.filter(q=>q.st=='truck').length;p.st='truck';const x=p.x,y=p.y;
+ await tween(300,k=>{const s=slotAt(p.slot);at(p.el,x+(s.x-x)*k,y+(s.y-y)*k,1.2-.4*k)});p.busy=false;place();
+ say(F[p.f].s);note(520+p.slot*90,.18);note(780+p.slot*90,.25,.09);lastTouch=Date.now();
+ if(playing&&items.every(q=>q.st=='truck'&&!q.busy))go();
+}
+async function go(){
+ playing=false;await wait(1100);say("Let's go!");await tween(500,k=>at($('table'),0,H*.4*k));phase='feed';at($('table'),0,H);
+ guests();at($('pals'),-W-60,0);place();const d=drive(3000);await wait(2000);await slideIn($('pals'),-W-60,0,1000);await d;
+ say("Who's hungry?");playing=true;lastTouch=Date.now();
+}
+async function feed(p,q){
+ p.busy=true;p.st='gone';q.fed=true;const x=p.x,y=p.y,m=()=>({x:q.x,y:q.y-2});q.b.setAttribute('opacity',0);
+ say(`Yum yum! ${A[q.k].n} likes ${F[p.f].n.replace(/^an? /,'the ')}.`);
+ await tween(260,k=>at(p.el,x+(m().x-x)*k,y+(m().y-y)*k,1.12-.35*k));
+ for(const s of[.55,.33,0]){crunch();await tween(330,k=>{q.who.setAttribute('transform',calm?'':`translate(0 ${-7*Math.sin(k*Math.PI)}) scale(1 ${1-.05*Math.sin(k*Math.PI*2)})`)});at(p.el,m().x,m().y,s||.001)}
+ p.el.remove();q.who.removeAttribute('transform');note(659,.15);note(880,.25,.12);
+ const ht=g('<path d="M0 12C-26 -6 -12 -26 0 -12C12 -26 26 -6 0 12Z" fill="#f0405a"/>',$('top'));tween(1100,k=>{at(ht,q.x+26,q.y-62-34*k,.6+.6*k);ht.setAttribute('opacity',1-k*k)},k=>k).then(()=>ht.remove());
+ lastTouch=Date.now();if(playing&&pals.every(q=>q.fed))full();
+}
+async function full(){
+ playing=false;await wait(1500);say('Happy tummies!');
+ if(!calm)await tween(1500,k=>pals.forEach(q=>q.who.setAttribute('transform',`translate(0 ${-16*Math.abs(Math.sin(k*12.56+q.i))*(k<.95?1:0)})`)),k=>k);else await wait(1500);pals.forEach(q=>q.who.removeAttribute('transform'));
+ if(round==R.length-1)return bedtime();
+ say('Bye bye!');const d=drive(2600);await slideIn($('pals'),0,W+60,1200);round++;stock();$('pals').removeAttribute('transform');at($('table'),0,H*.4);at($('items'),0,H*.4);place();await d;
+ await tween(500,k=>{at($('table'),0,H*.4*(1-k));at($('items'),0,H*.4*(1-k))});$('items').removeAttribute('transform');begin();
+}
+const begin=()=>{playing=true;lastTouch=Date.now();say('Load the truck!')};
+async function bedtime(){
+ say('Time for bed.');await tween(3000,k=>{dark=k;$('dk').setAttribute('opacity',k);$('dk2').setAttribute('opacity',k*.55)});
+ svg.classList.add('night');[523,440,392,440,349,392,330,262].forEach((f,i)=>note(f,1,i*.55,'sine',.12));
+ $('top').innerHTML=[0,1,2].map(i=>`<text x="${W/2+60+i*26}" y="${road-248-i*17}" font-size="${20+i*5}" font-weight="800" font-family="'Baloo 2',sans-serif" fill="#fff">z</text>`).join('');
+ await wait(4600);say('Night night, food truck.');await wait(1500);$('again').hidden=false;
+}
+
+/* ---------- dragging: one finger per food, stray palms are ignored ---------- */
+const held=new Map(),pos=e=>({x:e.clientX/K,y:e.clientY/K});
+function grab(e,p){if(!playing||p.busy||p.st=='gone')return;e.preventDefault();p.busy=true;const m=pos(e);held.set(e.pointerId,{p,dx:p.x-m.x,dy:p.y-m.y,sx:m.x,sy:m.y});try{svg.setPointerCapture(e.pointerId)}catch(_){}
+ $('items').append(p.el);at(p.el,p.x,p.y,1.25);lastTouch=Date.now();hideHint();note(420+p.i*60,.12,0,'sine',.12)}
+svg.addEventListener('pointermove',e=>{const h=held.get(e.pointerId);if(!h)return;const m=pos(e);h.p.x=m.x+h.dx;h.p.y=m.y+h.dy-(Math.hypot(m.x-h.sx,m.y-h.sy)>12?14:0);at(h.p.el,h.p.x,h.p.y,1.25)});
+const drop=e=>{const h=held.get(e.pointerId);if(!h)return;held.delete(e.pointerId);lastTouch=Date.now();const p=h.p,m=pos(e);
+ if(p.st=='table'){if(p.y<road+38)return load(p)}
+ else{const d=q=>Math.min(Math.hypot(q.x-p.x,q.y-p.y),Math.hypot(q.x+bub()[0]-p.x,q.y+bub()[1]-p.y)),q=[...pals].sort((a,b)=>d(a)-d(b))[0];
+  if(q&&d(q)<92&&p.y>road-10){if(!q.fed&&q.w===p.f)return feed(p,q);
+   wiggle(q,9);note(330,.16);note(294,.22,.15);say(q.fed?`${A[q.k].n} is full! Thank you.`:`No thank you! ${A[q.k].n} wants ${F[q.w].n}.`);return back(p)}}
+ if(Math.hypot(m.x-h.sx,m.y-h.sy)<14)say(F[p.f].s);back(p)};
+svg.addEventListener('pointerup',drop);svg.addEventListener('pointercancel',drop);
+async function back(p){const x=p.x,y=p.y,tr=p.st=='truck';await tween(320,k=>{const h=tr?slotAt(p.slot):tableAt(p.i);at(p.el,x+(h.x-x)*k,y+(h.y-y)*k,1.25+((tr?.8:1.12)-1.25)*k)});p.busy=false;place()}
+
+/* ---------- a hand shows what to do after a quiet spell ---------- */
+let hint;const hideHint=()=>{hint&&hint.remove();hint=null};
+setInterval(async()=>{if(!playing||hint||held.size||Date.now()-lastTouch<7000)return;const p=items.find(p=>!p.busy&&p.st==(phase=='load'?'table':'truck'));if(!p)return;
+ const to=phase=='load'?slotAt(items.filter(q=>q.st=='truck').length):pals.find(q=>q.w===p.f),h=hint=g(`<path d="M-7 0a7 7 0 0 1 14 0V22L24 27Q32 30 30 40L25 60H-4L-20 38Q-22 28 -7 34Z" fill="#fff" stroke="#17324d" stroke-width="4" stroke-linejoin="round"/>`,$('top')),{x,y}=p;
+ at(h,x,y);await wait(400);await tween(1500,k=>at(h,x+(to.x-x)*k,y+(to.y-y)*k));await wait(400);if(hint===h)hideHint();lastTouch=Date.now()-2000},500);
+
+/* ---------- start and end ---------- */
+$('play').addEventListener('click',()=>{try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();ac.resume()}catch(e){}
+ $('start').hidden=true;begin();horn();lastTouch=Date.now()-3000});
+const ag=$('again');let ht;
+const restart=()=>{ag.hidden=true;ag.classList.remove('hold');dark=0;round=0;svg.classList.remove('night');$('top').innerHTML='';stock();scene();begin()};
+ag.addEventListener('pointerdown',()=>{ag.classList.add('hold');ht=setTimeout(restart,2000)});
+for(const x of['pointerup','pointerleave','pointercancel'])ag.addEventListener(x,()=>{clearTimeout(ht);ag.classList.remove('hold')});
+ag.addEventListener('keydown',e=>{if(e.key=='Enter')restart()});
+for(const x of['contextmenu','gesturestart','dblclick'])document.addEventListener(x,e=>e.preventDefault());
+document.addEventListener('touchmove',e=>e.preventDefault(),{passive:false});
+addEventListener('resize',scene);
+stock();scene();
+}
+</script></body></html>
