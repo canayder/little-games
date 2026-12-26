@@ -80,7 +80,13 @@ const tell=(t,ms)=>{p.textContent=t;document.getElementById('menu').append(p);if
 let done=false;try{done=!!localStorage.getItem('saved')}catch(e){}
 if('serviceWorker'in navigator){
  if(!done)tell('Saving the games on this phone. Please wait.');
- navigator.serviceWorker.register('sw.js').then(()=>navigator.serviceWorker.ready).then(()=>{
+ /* when a newer version has been saved, switch to it by itself, but never in the middle of a game */
+ const sw=navigator.serviceWorker,play=document.getElementById('play');let old=!!sw.controller,fresh=false;
+ const swap=()=>{if(fresh&&play.hidden){fresh=false;location.reload()}};
+ sw.addEventListener('controllerchange',()=>{if(old){fresh=true;swap()}old=true});
+ new MutationObserver(swap).observe(play,{attributes:true,attributeFilter:['hidden']});
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)sw.getRegistration().then(r=>r&&r.update()).catch(()=>{})});
+ sw.register('sw.js',{updateViaCache:'none'}).then(()=>navigator.serviceWorker.ready).then(()=>{
   if(!done)tell('All saved. The games now work without internet.',8000);
   try{localStorage.setItem('saved','1')}catch(e){}
   navigator.storage?.persist?.().catch(()=>{})}).catch(()=>{if(!done)tell('The games could not be saved. Open this page again with internet.',12000)});
