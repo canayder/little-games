@@ -37,9 +37,45 @@ const ease=t=>t<.5?2*t*t:1-2*(1-t)*(1-t);
 const tween=(ms,fn,e=ease)=>new Promise(r=>{const t0=performance.now();const f=t=>{const k=Math.min(1,Math.max(0,(t-t0)/ms));fn(e(k));k<1?requestAnimationFrame(f):r()};requestAnimationFrame(f)});
 
 /* ---------- sound ---------- */
+/* ---------- sounds: recorded clips, so every phone sounds the same ---------- */
 let ac;
-const note=(f,d=.2,when=0,type='sine',v=.18,to)=>{if(!ac)return;const t=ac.currentTime+when,o=ac.createOscillator(),a=ac.createGain();o.type=type;o.frequency.setValueAtTime(f,t);if(to)o.frequency.exponentialRampToValueAtTime(to,t+d);a.gain.setValueAtTime(.0001,t);a.gain.exponentialRampToValueAtTime(v,t+.015);a.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(a).connect(ac.destination);o.start(t);o.stop(t+d+.05)};
-const say=t=>{try{const y=window.speechSynthesis;if(!y)return;y.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='en-GB';u.rate=.85;u.pitch=1.15;const v=(l=>l.find(v=>v.localService&&v.lang.replace('_','-')==='en-GB')||(navigator.onLine?l.find(v=>v.lang.replace('_','-')==='en-GB'):l.find(v=>v.localService&&/^en/.test(v.lang))))(y.getVoices());if(v)u.voice=v;y.speak(u)}catch(e){}};
+const {note,fx,say}=(()=>{
+const FXI={"bell1320":[0,20400],"bite":[20400,6960],"box330":[27360,24720],"click":[52080,1440],"horn392":[53520,6960],"mar1047":[60480,8880],"mar330":[69360,9600],"mar523":[78960,10560],"pop440":[89520,6240],"quack":[95760,7200],"till":[102960,4800]},VOI={"It's dark in the woods!":[0,11136],"Who is hiding?":[11136,8064],"It's dark in the farmyard!":[19200,12864],"It's dark in the toy room!":[32064,12288],"It's dark in the street!":[44352,10752],"It's dark in the jungle!":[55104,11136],"You found the owl!":[66240,9600],"Hoo hoo!":[75840,11520],"The owl!":[87360,6720],"You found the digger!":[94080,9216],"Dig dig!":[103296,10752],"The digger!":[114048,6528],"You found the bus!":[120576,9024],"Beep beep!":[129600,6144],"The bus!":[135744,5760],"You found the fire engine!":[141504,13440],"Nee naw!":[154944,15936],"The fire engine!":[170880,9792],"You found the helicopter!":[180672,12864],"Chop chop chop!":[193536,7488],"The helicopter!":[201024,9024],"You found the plane!":[210048,10368],"Zoom!":[220416,6336],"The plane!":[226752,5760],"You found Bear!":[232512,9408],"Grrr!":[241920,8448],"Bear!":[250368,5376],"You found Pig!":[255744,10176],"Oink oink!":[265920,6720],"Pig!":[272640,3264],"You found Cow!":[275904,10176],"Moo!":[286080,6336],"Cow!":[292416,6336],"You found Sheep!":[298752,9024],"Baa!":[307776,14400],"Sheep!":[322176,5184],"You found Duck!":[327360,8640],"Quack quack!":[336000,11136],"Duck!":[347136,4416],"You found Cat!":[351552,7872],"Meow!":[359424,6528],"Cat!":[365952,4992],"You found Dog!":[370944,9408],"Woof woof!":[380352,8640],"Dog!":[388992,5760],"You found Rabbit!":[394752,8256],"Hop hop!":[403008,5376],"Rabbit!":[408384,9216],"You found Lion!":[417600,9600],"Roar!":[427200,5184],"Lion!":[432384,6912],"You found Elephant!":[439296,10176],"Toot toot!":[449472,6720],"Elephant!":[456192,6912],"You found Frog!":[463104,9216],"Ribbit!":[472320,4992],"Frog!":[477312,4608],"You found Panda!":[481920,9984],"Munch munch!":[491904,8064],"Panda!":[499968,6912],"Everybody is here!":[506880,11904],"Lights on!":[518784,7680],"What a clever torch!":[526464,11136],"Time for bed.":[537600,7872],"Night night.":[545472,8064],"Torch off.":[553536,6336]},clips=new Map();
+const packs={},pack=f=>packs[f]||(packs[f]=fetch(f).then(r=>{if(!r.ok)throw 0;return r.arrayBuffer()}).catch(e=>{delete packs[f];throw e}));
+const clip=(f,[o,n])=>{const k=f+o;if(!clips.has(k)){const p=pack(f).then(b=>ac.decodeAudioData(b.slice(o,o+n)));p.catch(()=>clips.delete(k));clips.set(k,p)}return clips.get(k)};
+pack('sounds.mp3').catch(()=>{});pack('magic-torch-voice.mp3').catch(()=>{});
+/* play even when an iPhone is switched to silent, as the spoken voice always did */
+try{navigator.audioSession.type='playback'}catch(e){}
+document.addEventListener('visibilitychange',()=>{if(ac)document.hidden?ac.suspend():ac.resume()});
+let tapped=0;document.addEventListener('pointerdown',()=>{tapped=Date.now();if(ac&&ac.state!='running')ac.resume()},true);
+const hit=(b,t,v,rate=1)=>{const s=ac.createBufferSource(),a=ac.createGain();s.buffer=b;s.playbackRate.value=rate;a.gain.value=v;s.connect(a).connect(ac.destination);s.start(Math.max(t,ac.currentTime));return s};
+const fx=(n,v=.5,when=0,rate=1)=>{if(!ac)return;const t=ac.currentTime+when;clip('sounds.mp3',FXI[n]).then(b=>{if(t>ac.currentTime-.25)hit(b,t,v,rate)}).catch(()=>{})};
+/* f: pitch, d: length, when: delay, v: loudness, to: pitch to slide to */
+const note=(f,d=.2,when=0,type='sine',v=.18,to)=>{if(!ac)return;
+ if(type=='horn')return fx('horn392',v*2.4,when,f/392);
+ if(type=='pop')return fx('pop440',v*3.4,when,f/440);
+ if(type=='square'&&f>=600)return fx('click',v*4,when,f/1150);
+ if(!to&&f>=240&&type!='square'&&type!='sawtooth'){
+  if(f>=1200&&d>=.3)return fx('bell1320',v*2,when,f/1320);
+  if(type=='sine'&&d>=.8)return fx('box330',v*3.4,when,f/330);
+  const b=f<420?330:f<760?523:1047;return fx('mar'+b,Math.min(.8,v*3),when,f/b)}
+ const t=ac.currentTime+when,o=ac.createOscillator(),a=ac.createGain();let q=o;o.type=type;o.frequency.setValueAtTime(f,t);if(to)o.frequency.exponentialRampToValueAtTime(to,t+d);
+ if(type!='sine'){q=ac.createBiquadFilter();q.type='lowpass';q.frequency.value=520;o.connect(q);v*=1.5}
+ a.gain.setValueAtTime(.0001,t);a.gain.exponentialRampToValueAtTime(v,t+.015);a.gain.exponentialRampToValueAtTime(.0001,t+d);q.connect(a).connect(ac.destination);o.start(t);o.stop(t+d+.05)};
+/* the phone's own voice, only if a recording is missing */
+const phoneSay=t=>{try{const y=window.speechSynthesis;if(!y)return;y.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='en-GB';u.rate=.85;u.pitch=1.15;const v=(l=>l.find(v=>v.localService&&v.lang.replace('_','-')==='en-GB')||(navigator.onLine?l.find(v=>v.lang.replace('_','-')==='en-GB'):l.find(v=>v.localService&&/^en/.test(v.lang))))(y.getVoices());if(v)u.voice=v;y.speak(u)}catch(e){}};
+/* a line is played sentence by sentence; a made-up name ("Pig strawberry helicopter!") is played in two parts */
+const parts=t=>(t.match(/[^.!?]+[.!?]*/g)||[]).map(s=>s.trim()).filter(Boolean).flatMap(s=>{
+ if(VOI[s])return[s];const w=s.split(' ');for(let i=w.length-1;i>0;i--){const a=w.slice(0,i).join(' '),b=w.slice(i).join(' '),c=b[0].toUpperCase()+b.slice(1);if(VOI[a]&&VOI[c])return[a,c]}return[null]});
+let saying=0,talk=[],talkEnd=0,talking='';
+const say=t=>{if(t==talking&&ac&&talkEnd>ac.currentTime)return;const me=++saying,l=parts(t);try{speechSynthesis.cancel()}catch(e){}
+ if(!ac||l.includes(null))return phoneSay(t);
+ Promise.all(l.map(s=>clip('magic-torch-voice.mp3',VOI[s]))).then(bs=>{if(me!=saying)return;const now=ac.currentTime;
+  /* a tap is answered straight away; otherwise let the last line finish if it is nearly done */
+  let at=now;if(talkEnd>now&&talkEnd-now<(Date.now()-tapped<500?.35:1.6))at=talkEnd+.05;else for(const s of talk)try{s.stop()}catch(e){}
+  talk=bs.map((b,i)=>{const s=hit(b,at,1);at+=b.duration+(/[.!?]$/.test(l[i])?.14:0);return s});talkEnd=at;talking=t;
+ }).catch(()=>{if(me==saying)phoneSay(t)})};
+return{note,fx,say}})();
 
 /* ---------- animals ---------- */
 const A={
@@ -117,11 +153,11 @@ const size=()=>{const w=innerWidth,h=innerHeight;port=h>w;K=port?Math.min(w/390,
 const set=(o,p)=>{o.x=p.x;o.y=p.y;o.s=p.s;at(o.el,p.x,p.y,p.s)};
 const glide=async(o,to,ms=320,hop=0)=>{const{x,y,s}=o;o.busy=true;await tween(ms,k=>{const t=to();set(o,{x:x+(t.x-x)*k,y:y+(t.y-y)*k-hop*Math.sin(k*3.14),s:s+(t.s-s)*k})});o.busy=false};
 const button=(el,label,fn)=>{el.setAttribute('class','pal');el.setAttribute('role','button');el.setAttribute('tabindex','0');el.setAttribute('aria-label',label);el.addEventListener('keydown',e=>{if((e.key=='Enter'||e.key==' ')&&playing){e.preventDefault();touch();fn()}})};
-const grab=(e,o)=>{if(!playing||o.busy||held.size)return;e.preventDefault();const m=pos(e);o.busy=true;touch();held.set(e.pointerId,{o,dx:o.x-m.x,dy:o.y-m.y,sx:m.x,sy:m.y});try{svg.setPointerCapture(e.pointerId)}catch(_){}o.el.parentNode.append(o.el);at(o.el,o.x,o.y,o.s*1.12);note(440,.12,0,'sine',.12)};
+const grab=(e,o)=>{if(!playing||o.busy||held.size)return;e.preventDefault();const m=pos(e);o.busy=true;touch();held.set(e.pointerId,{o,dx:o.x-m.x,dy:o.y-m.y,sx:m.x,sy:m.y});try{svg.setPointerCapture(e.pointerId)}catch(_){}o.el.parentNode.append(o.el);at(o.el,o.x,o.y,o.s*1.12);note(440,.12,0,'pop',.12)};
 svg.addEventListener('pointermove',e=>{const h=held.get(e.pointerId);if(!h)return;const m=pos(e),{o}=h;lastTouch=Date.now();o.x=m.x+h.dx;o.y=m.y+h.dy-(Math.hypot(m.x-h.sx,m.y-h.sy)>12?12:0);at(o.el,o.x,o.y,o.s*1.12)});
 for(const x of['pointerup','pointercancel'])svg.addEventListener(x,e=>{const h=held.get(e.pointerId);if(!h)return;held.delete(e.pointerId);lastTouch=Date.now();const m=pos(e);dropped(h.o,Math.hypot(m.x-h.sx,m.y-h.sy)<14)});
 svg.addEventListener('mousedown',e=>e.preventDefault());
-const crunch=()=>{for(let i=0;i<3;i++)note(150-i*20,.06,i*.045,'square',.06)};
+const crunch=()=>{fx('bite',.55)};
 const cheer=()=>[523,659,784,1047].forEach((f,i)=>note(f,.28,i*.11,'triangle',.14));
 const stars=(x,y,n=10)=>{for(let i=0;i<(calm?4:n);i++){const a=i/n*6.28,e=g(`<path d="M0 -13L4 -4L13 -4L6 3L8 12L0 7L-8 12L-6 3L-13 -4L-4 -4Z" fill="${['#ffd23f','#fff','#ff7fb0','#59b8ec'][i%4]}"/>`,$('top'));tween(1100,k=>{at(e,x+Math.cos(a)*(40+90*k),y+Math.sin(a)*(40+80*k)+30*k*k,1,k*140);e.setAttribute('opacity',1-k*k)},k=>k).then(()=>e.remove())}};
 const ready=(ph,t)=>{phase=ph;say(t);playing=true;lastTouch=Date.now()};
@@ -182,7 +218,7 @@ const hills=(a,b,c,w,h,y)=>`<rect width="${w}" height="${y+30}" fill="${a}"/><pa
 /* where: who hides in which of the four spots, and the picture behind */
 const R=[
  {k:'bear',p:'the woods',h:[['owl','leaf',0],['bear','bush',1],['frog','rock',3]],bg:(w,h,y)=>hills('#8fd6f7','#7cc88a','#5fae66',w,h,y)+[[.5,.02,.9],[.92,.0,1.1],[.62,.13,.75],[.1,.2,.8],[.93,.3,1.1]].map(q=>pine(w*q[0],y+h*q[1]+14,q[2])).join('')},
- {k:'pig',p:'the farm',h:[['cow','crate',0],['digger','hay',1],['pig','hay',2],['duck','bush',3]],bg:(w,h,y)=>hills('#a6def8','#a9dd86','#8fd070',w,h,y)+`<g transform="translate(${w*(port?.7:.62)} ${y+8}) scale(${port?.95:.9})"><path d="M-70 0V-70L-44 -108H44L70 -70V0Z" fill="#e3342b"/><path d="M-78 -66L-46 -112H46L78 -66" fill="none" stroke="#fff" stroke-width="10" stroke-linejoin="round"/><rect x="-28" y="-54" width="56" height="54" fill="#8f1f18" stroke="#fff" stroke-width="6"/><path d="M-28 -54L28 0M28 -54L-28 0" stroke="#fff" stroke-width="5"/></g>`+`<path d="${[...Array(Math.ceil(w/44)+1)].map((_,i)=>`M${i*44} ${y+h*.2}v40`).join('')}M0 ${y+h*.2+12}H${w}M0 ${y+h*.2+28}H${w}" stroke="#fff6e4" stroke-width="7" stroke-linecap="round"/>`},
+ {k:'pig',p:'the farmyard',h:[['cow','crate',0],['digger','hay',1],['pig','hay',2],['duck','bush',3]],bg:(w,h,y)=>hills('#a6def8','#a9dd86','#8fd070',w,h,y)+`<g transform="translate(${w*(port?.7:.62)} ${y+8}) scale(${port?.95:.9})"><path d="M-70 0V-70L-44 -108H44L70 -70V0Z" fill="#e3342b"/><path d="M-78 -66L-46 -112H46L78 -66" fill="none" stroke="#fff" stroke-width="10" stroke-linejoin="round"/><rect x="-28" y="-54" width="56" height="54" fill="#8f1f18" stroke="#fff" stroke-width="6"/><path d="M-28 -54L28 0M28 -54L-28 0" stroke="#fff" stroke-width="5"/></g>`+`<path d="${[...Array(Math.ceil(w/44)+1)].map((_,i)=>`M${i*44} ${y+h*.2}v40`).join('')}M0 ${y+h*.2+12}H${w}M0 ${y+h*.2+28}H${w}" stroke="#fff6e4" stroke-width="7" stroke-linecap="round"/>`},
  {k:'cat',p:'the toy room',h:[['heli','books',0],['rabbit','pillow',1],['cat','toybox',2],['panda','pillow',3]],bg:(w,h,y)=>`<rect width="${w}" height="${y+h*.12}" fill="#ffc7d9"/><path d="${[...Array(Math.ceil(w/56)+1)].map((_,i)=>`M${i*56} 0h28V${y+h*.12}h-28z`).join('')}" fill="#ffd6e3"/><rect y="${y+h*.12}" width="${w}" height="${h}" fill="#d9a066"/><rect y="${y+h*.12-8}" width="${w}" height="12" fill="#fff"/><ellipse cx="${w/2}" cy="${y+h*.42}" rx="${w*.42}" ry="${h*.14}" fill="#8fd0e6"/><ellipse cx="${w/2}" cy="${y+h*.42}" rx="${w*.36}" ry="${h*.11}" fill="none" stroke="#fff" stroke-width="5" stroke-dasharray="14 12"/><g transform="translate(${w*.72} ${y*.42})"><rect x="-48" y="-44" width="96" height="88" rx="8" fill="#fff"/><rect x="-39" y="-35" width="78" height="70" fill="#8fd6f7"/><path d="M0 -35V35M-39 0H39" stroke="#fff" stroke-width="6"/></g>`},
  {k:'dog',p:'the street',h:[['plane','cloud',0],['bus','hedge',1],['dog','bin',2],['fire','hedge',3]],bg:(w,h,y)=>hills('#a6def8','#a9dd86','#8fd070',w,h,y)+[[.5,'#ffe3b0','#d9553f'],[.72,'#ffc2b0','#2f8f9d'],[.95,'#fff','#8a5bd6'],[.32,'#fff','#2f78e0']].map(([q,c,r])=>`<g transform="translate(${w*q} ${y+20}) scale(.95)"><rect x="-34" y="-70" width="68" height="74" fill="${c}"/><path d="M-42 -68L0 -108L42 -68Z" fill="${r}"/><rect x="-24" y="-56" width="18" height="20" fill="#cdeffc"/><rect x="6" y="-56" width="18" height="20" fill="#cdeffc"/><path d="M-9 4V-18a9 9 0 0 1 18 0V4Z" fill="${r}"/></g>`).join('')+`<rect y="${y+h*.25}" width="${w}" height="${h*.13}" fill="#5b6675"/><path d="M0 ${y+h*.315}H${w}" stroke="#fff" stroke-width="6" stroke-dasharray="34 26"/>`},
  {k:'lion',p:'the jungle',h:[['sheep','leaf',0],['elephant','rock',1],['panda','bamboo',2],['lion','bush',3]],bg:(w,h,y)=>hills('#ffe0a0','#8ccf6a','#5cae52',w,h,y)+[.42,.7,.96].map((q,i)=>`<g transform="translate(${w*q} ${y+h*(.03+i%2*.05)})"><path d="M-6 4Q4 -60 -4 -120" stroke="#a5683a" stroke-width="13" fill="none"/>${[-160,-125,-90,-55,-20].map(a=>`<path d="M0 0Q34 -26 66 4Q32 -4 0 8Z" transform="translate(-4 -118) rotate(${a+90>0?a+60:a})" fill="${a%2?'#37893f':'#4aa84f'}"/>`).join('')}</g>`).join('')}

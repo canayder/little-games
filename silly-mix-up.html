@@ -38,9 +38,45 @@ const ease=t=>t<.5?2*t*t:1-2*(1-t)*(1-t);
 const tween=(ms,fn,e=ease)=>new Promise(r=>{const t0=performance.now();const f=t=>{const k=Math.min(1,Math.max(0,(t-t0)/ms));fn(e(k));k<1?requestAnimationFrame(f):r()};requestAnimationFrame(f)});
 
 /* ---------- sound ---------- */
+/* ---------- sounds: recorded clips, so every phone sounds the same ---------- */
 let ac;
-const note=(f,d=.2,when=0,type='sine',v=.18,to)=>{if(!ac)return;const t=ac.currentTime+when,o=ac.createOscillator(),a=ac.createGain();o.type=type;o.frequency.setValueAtTime(f,t);if(to)o.frequency.exponentialRampToValueAtTime(to,t+d);a.gain.setValueAtTime(.0001,t);a.gain.exponentialRampToValueAtTime(v,t+.015);a.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(a).connect(ac.destination);o.start(t);o.stop(t+d+.05)};
-const say=t=>{try{const y=window.speechSynthesis;if(!y)return;y.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='en-GB';u.rate=.85;u.pitch=1.15;const v=(l=>l.find(v=>v.localService&&v.lang.replace('_','-')==='en-GB')||(navigator.onLine?l.find(v=>v.lang.replace('_','-')==='en-GB'):l.find(v=>v.localService&&/^en/.test(v.lang))))(y.getVoices());if(v)u.voice=v;y.speak(u)}catch(e){}};
+const {note,fx,say}=(()=>{
+const FXI={"bell1320":[0,20400],"bite":[20400,6960],"box330":[27360,24720],"click":[52080,1440],"horn392":[53520,6960],"mar1047":[60480,8880],"mar330":[69360,9600],"mar523":[78960,10560],"pop440":[89520,6240],"quack":[95760,7200],"till":[102960,4800]},VOI={"Pig!":[0,3264],"Oink oink!":[3264,6720],"Pig strawberry":[9984,8640],"Pig pizza":[18624,8256],"Pig watermelon":[26880,9216],"Pig honey":[36096,6528],"Pig cupcake":[42624,9216],"Pig apple":[51840,6720],"Pig sweetcorn":[58560,9408],"Pig sandwich":[67968,7488],"Bear!":[75456,5376],"Grrr!":[80832,8448],"Bear strawberry":[89280,9408],"Bear pizza":[98688,7872],"Bear watermelon":[106560,8448],"Bear honey":[115008,6912],"Bear cupcake":[121920,8640],"Bear apple":[130560,7296],"Bear sweetcorn":[137856,8832],"Bear sandwich":[146688,7872],"Elephant!":[154560,6912],"Toot toot!":[161472,6720],"Elephant strawberry":[168192,11328],"Elephant pizza":[179520,9408],"Elephant watermelon":[188928,11904],"Elephant honey":[200832,9408],"Elephant cupcake":[210240,9984],"Elephant apple":[220224,11904],"Elephant sweetcorn":[232128,10944],"Elephant sandwich":[243072,9984],"Duck!":[253056,4416],"Quack quack!":[257472,11136],"Duck strawberry":[268608,8256],"Duck pizza":[276864,8064],"Duck watermelon":[284928,9216],"Duck honey":[294144,6336],"Duck cupcake":[300480,8256],"Duck apple":[308736,6528],"Duck sweetcorn":[315264,9024],"Duck sandwich":[324288,8832],"Lion!":[333120,6912],"Roar!":[340032,5184],"Lion strawberry":[345216,8832],"Lion pizza":[354048,8256],"Lion watermelon":[362304,10560],"Lion honey":[372864,7872],"Lion cupcake":[380736,9408],"Lion apple":[390144,8064],"Lion sweetcorn":[398208,10560],"Lion sandwich":[408768,9024],"Frog!":[417792,4608],"Ribbit!":[422400,4992],"Frog strawberry":[427392,8832],"Frog pizza":[436224,8832],"Frog watermelon":[445056,10368],"Frog honey":[455424,7104],"Frog cupcake":[462528,8256],"Frog apple":[470784,7104],"Frog sweetcorn":[477888,9984],"Frog sandwich":[487872,8256],"Cow!":[496128,6336],"Moo!":[502464,6336],"Cow strawberry":[508800,9216],"Cow pizza":[518016,7296],"Cow watermelon":[525312,9216],"Cow honey":[534528,7296],"Cow cupcake":[541824,8256],"Cow apple":[550080,7104],"Cow sweetcorn":[557184,9600],"Cow sandwich":[566784,8448],"Rabbit!":[575232,9216],"Hop hop!":[584448,5376],"Rabbit strawberry":[589824,9216],"Rabbit pizza":[599040,8640],"Rabbit watermelon":[607680,10560],"Rabbit honey":[618240,7872],"Rabbit cupcake":[626112,8640],"Rabbit apple":[634752,8256],"Rabbit sweetcorn":[643008,9408],"Rabbit sandwich":[652416,8640],"Panda!":[661056,6912],"Munch munch!":[667968,8064],"Panda strawberry":[676032,10560],"Panda pizza":[686592,8256],"Panda watermelon":[694848,10368],"Panda honey":[705216,8256],"Panda cupcake":[713472,8832],"Panda apple":[722304,9216],"Panda sweetcorn":[731520,9600],"Panda sandwich":[741120,9792],"Cat!":[750912,4992],"Meow!":[755904,6528],"Cat strawberry":[762432,9024],"Cat pizza":[771456,9216],"Cat watermelon":[780672,9984],"Cat honey":[790656,6528],"Cat cupcake":[797184,8256],"Cat apple":[805440,8256],"Cat sweetcorn":[813696,9408],"Cat sandwich":[823104,8640],"Strawberry!":[831744,7296],"Pizza!":[839040,5376],"Watermelon!":[844416,7488],"Honey!":[851904,4224],"Cupcake!":[856128,5760],"Apple!":[861888,5184],"Sweetcorn!":[867072,7488],"Sandwich!":[874560,8064],"Helicopter!":[882624,7872],"Bus!":[890496,4608],"Digger!":[895104,4800],"Plane!":[899904,5184],"Fire engine!":[905088,8256],"Tractor!":[913344,7104],"Racing car!":[920448,8256],"Ice cream van!":[928704,9024],"How silly!":[937728,7872],"Snap!":[945600,4992],"What a silly picture!":[950592,11328],"Let's make another one!":[961920,11520],"Here they all come!":[973440,10176],"Tap to change it.":[983616,8832],"Then press go!":[992448,8448],"What silly friends!":[1000896,9024],"Time for bed.":[1009920,7872],"Night night, silly friends.":[1017792,12864]},clips=new Map();
+const packs={},pack=f=>packs[f]||(packs[f]=fetch(f).then(r=>{if(!r.ok)throw 0;return r.arrayBuffer()}).catch(e=>{delete packs[f];throw e}));
+const clip=(f,[o,n])=>{const k=f+o;if(!clips.has(k)){const p=pack(f).then(b=>ac.decodeAudioData(b.slice(o,o+n)));p.catch(()=>clips.delete(k));clips.set(k,p)}return clips.get(k)};
+pack('sounds.mp3').catch(()=>{});pack('silly-mix-up-voice.mp3').catch(()=>{});
+/* play even when an iPhone is switched to silent, as the spoken voice always did */
+try{navigator.audioSession.type='playback'}catch(e){}
+document.addEventListener('visibilitychange',()=>{if(ac)document.hidden?ac.suspend():ac.resume()});
+let tapped=0;document.addEventListener('pointerdown',()=>{tapped=Date.now();if(ac&&ac.state!='running')ac.resume()},true);
+const hit=(b,t,v,rate=1)=>{const s=ac.createBufferSource(),a=ac.createGain();s.buffer=b;s.playbackRate.value=rate;a.gain.value=v;s.connect(a).connect(ac.destination);s.start(Math.max(t,ac.currentTime));return s};
+const fx=(n,v=.5,when=0,rate=1)=>{if(!ac)return;const t=ac.currentTime+when;clip('sounds.mp3',FXI[n]).then(b=>{if(t>ac.currentTime-.25)hit(b,t,v,rate)}).catch(()=>{})};
+/* f: pitch, d: length, when: delay, v: loudness, to: pitch to slide to */
+const note=(f,d=.2,when=0,type='sine',v=.18,to)=>{if(!ac)return;
+ if(type=='horn')return fx('horn392',v*2.4,when,f/392);
+ if(type=='pop')return fx('pop440',v*3.4,when,f/440);
+ if(type=='square'&&f>=600)return fx('click',v*4,when,f/1150);
+ if(!to&&f>=240&&type!='square'&&type!='sawtooth'){
+  if(f>=1200&&d>=.3)return fx('bell1320',v*2,when,f/1320);
+  if(type=='sine'&&d>=.8)return fx('box330',v*3.4,when,f/330);
+  const b=f<420?330:f<760?523:1047;return fx('mar'+b,Math.min(.8,v*3),when,f/b)}
+ const t=ac.currentTime+when,o=ac.createOscillator(),a=ac.createGain();let q=o;o.type=type;o.frequency.setValueAtTime(f,t);if(to)o.frequency.exponentialRampToValueAtTime(to,t+d);
+ if(type!='sine'){q=ac.createBiquadFilter();q.type='lowpass';q.frequency.value=520;o.connect(q);v*=1.5}
+ a.gain.setValueAtTime(.0001,t);a.gain.exponentialRampToValueAtTime(v,t+.015);a.gain.exponentialRampToValueAtTime(.0001,t+d);q.connect(a).connect(ac.destination);o.start(t);o.stop(t+d+.05)};
+/* the phone's own voice, only if a recording is missing */
+const phoneSay=t=>{try{const y=window.speechSynthesis;if(!y)return;y.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='en-GB';u.rate=.85;u.pitch=1.15;const v=(l=>l.find(v=>v.localService&&v.lang.replace('_','-')==='en-GB')||(navigator.onLine?l.find(v=>v.lang.replace('_','-')==='en-GB'):l.find(v=>v.localService&&/^en/.test(v.lang))))(y.getVoices());if(v)u.voice=v;y.speak(u)}catch(e){}};
+/* a line is played sentence by sentence; a made-up name ("Pig strawberry helicopter!") is played in two parts */
+const parts=t=>(t.match(/[^.!?]+[.!?]*/g)||[]).map(s=>s.trim()).filter(Boolean).flatMap(s=>{
+ if(VOI[s])return[s];const w=s.split(' ');for(let i=w.length-1;i>0;i--){const a=w.slice(0,i).join(' '),b=w.slice(i).join(' '),c=b[0].toUpperCase()+b.slice(1);if(VOI[a]&&VOI[c])return[a,c]}return[null]});
+let saying=0,talk=[],talkEnd=0,talking='';
+const say=t=>{if(t==talking&&ac&&talkEnd>ac.currentTime)return;const me=++saying,l=parts(t);try{speechSynthesis.cancel()}catch(e){}
+ if(!ac||l.includes(null))return phoneSay(t);
+ Promise.all(l.map(s=>clip('silly-mix-up-voice.mp3',VOI[s]))).then(bs=>{if(me!=saying)return;const now=ac.currentTime;
+  /* a tap is answered straight away; otherwise let the last line finish if it is nearly done */
+  let at=now;if(talkEnd>now&&talkEnd-now<(Date.now()-tapped<500?.35:1.6))at=talkEnd+.05;else for(const s of talk)try{s.stop()}catch(e){}
+  talk=bs.map((b,i)=>{const s=hit(b,at,1);at+=b.duration+(/[.!?]$/.test(l[i])?.14:0);return s});talkEnd=at;talking=t;
+ }).catch(()=>{if(me==saying)phoneSay(t)})};
+return{note,fx,say}})();
 
 /* ---------- animals ---------- */
 const A={
@@ -142,11 +178,11 @@ const size=()=>{const w=innerWidth,h=innerHeight;port=h>w;K=port?Math.min(w/390,
 const set=(o,p)=>{o.x=p.x;o.y=p.y;o.s=p.s;at(o.el,p.x,p.y,p.s)};
 const glide=async(o,to,ms=320,hop=0)=>{const{x,y,s}=o;o.busy=true;await tween(ms,k=>{const t=to();set(o,{x:x+(t.x-x)*k,y:y+(t.y-y)*k-hop*Math.sin(k*3.14),s:s+(t.s-s)*k})});o.busy=false};
 const button=(el,label,fn)=>{el.setAttribute('class','pal');el.setAttribute('role','button');el.setAttribute('tabindex','0');el.setAttribute('aria-label',label);el.addEventListener('keydown',e=>{if((e.key=='Enter'||e.key==' ')&&playing){e.preventDefault();touch();fn()}})};
-const grab=(e,o)=>{if(!playing||o.busy||held.size)return;e.preventDefault();const m=pos(e);o.busy=true;touch();held.set(e.pointerId,{o,dx:o.x-m.x,dy:o.y-m.y,sx:m.x,sy:m.y});try{svg.setPointerCapture(e.pointerId)}catch(_){}o.el.parentNode.append(o.el);at(o.el,o.x,o.y,o.s*1.12);note(440,.12,0,'sine',.12)};
+const grab=(e,o)=>{if(!playing||o.busy||held.size)return;e.preventDefault();const m=pos(e);o.busy=true;touch();held.set(e.pointerId,{o,dx:o.x-m.x,dy:o.y-m.y,sx:m.x,sy:m.y});try{svg.setPointerCapture(e.pointerId)}catch(_){}o.el.parentNode.append(o.el);at(o.el,o.x,o.y,o.s*1.12);note(440,.12,0,'pop',.12)};
 svg.addEventListener('pointermove',e=>{const h=held.get(e.pointerId);if(!h)return;const m=pos(e),{o}=h;lastTouch=Date.now();o.x=m.x+h.dx;o.y=m.y+h.dy-(Math.hypot(m.x-h.sx,m.y-h.sy)>12?12:0);at(o.el,o.x,o.y,o.s*1.12)});
 for(const x of['pointerup','pointercancel'])svg.addEventListener(x,e=>{const h=held.get(e.pointerId);if(!h)return;held.delete(e.pointerId);lastTouch=Date.now();const m=pos(e);dropped(h.o,Math.hypot(m.x-h.sx,m.y-h.sy)<14)});
 svg.addEventListener('mousedown',e=>e.preventDefault());
-const crunch=()=>{for(let i=0;i<3;i++)note(150-i*20,.06,i*.045,'square',.06)};
+const crunch=()=>{fx('bite',.55)};
 const cheer=()=>[523,659,784,1047].forEach((f,i)=>note(f,.28,i*.11,'triangle',.14));
 const stars=(x,y,n=10)=>{for(let i=0;i<(calm?4:n);i++){const a=i/n*6.28,e=g(`<path d="M0 -13L4 -4L13 -4L6 3L8 12L0 7L-8 12L-6 3L-13 -4L-4 -4Z" fill="${['#ffd23f','#fff','#ff7fb0','#59b8ec'][i%4]}"/>`,$('top'));tween(1100,k=>{at(e,x+Math.cos(a)*(40+90*k),y+Math.sin(a)*(40+80*k)+30*k*k,1,k*140);e.setAttribute('opacity',1-k*k)},k=>k).then(()=>e.remove())}};
 const ready=(ph,t)=>{phase=ph;say(t);playing=true;lastTouch=Date.now()};
@@ -230,7 +266,7 @@ function show(){
   e.addEventListener('pointerdown',()=>{if(playing){touch();swap(i,1)}});e.addEventListener('keydown',q=>{if((q.key=='Enter'||q.key==' ')&&playing){q.preventDefault();touch();swap(i,1);parts[i].focus?.()}})});
  rows();
 }
-const horn=()=>{for(const w of[0,.22]){note(392,.17,w,'triangle',.18);note(494,.17,w,'triangle',.14)}};
+const horn=()=>{for(const w of[0,.22]){note(392,.17,w,'horn',.18);note(494,.17,w,'horn',.14)}};
 async function swap(i,s){
  if(busy[0]||busy[1]||busy[2])return;busy[i]=1;const e=parts[i],n=SET[i].length,p=spots(pick()[2],pick()[1]),q=[p.h,p.b,{x:0,y:0}][i],z=i?1:.95;note(500+i*-90,.14,0,'sine',.12,900);
  await tween(150,k=>at(e,q.x-s*170*k,q.y,z,-s*14*k),k=>k);now[i]=(now[i]+s+n)%n;show();const t=parts[i],p2=spots(pick()[2],pick()[1]),q2=[p2.h,p2.b,{x:0,y:0}][i],[h,b,r]=pick();

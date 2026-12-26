@@ -38,9 +38,45 @@ const ease=t=>t<.5?2*t*t:1-2*(1-t)*(1-t);
 const tween=(ms,fn,e=ease)=>new Promise(r=>{const t0=performance.now();const f=t=>{const k=Math.min(1,Math.max(0,(t-t0)/ms));fn(e(k));k<1?requestAnimationFrame(f):r()};requestAnimationFrame(f)});
 
 /* ---------- sound ---------- */
+/* ---------- sounds: recorded clips, so every phone sounds the same ---------- */
 let ac;
-const note=(f,d=.2,when=0,type='sine',v=.18,to)=>{if(!ac)return;const t=ac.currentTime+when,o=ac.createOscillator(),a=ac.createGain();o.type=type;o.frequency.setValueAtTime(f,t);if(to)o.frequency.exponentialRampToValueAtTime(to,t+d);a.gain.setValueAtTime(.0001,t);a.gain.exponentialRampToValueAtTime(v,t+.015);a.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(a).connect(ac.destination);o.start(t);o.stop(t+d+.05)};
-const say=t=>{try{const y=window.speechSynthesis;if(!y)return;y.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='en-GB';u.rate=.85;u.pitch=1.15;const v=(l=>l.find(v=>v.localService&&v.lang.replace('_','-')==='en-GB')||(navigator.onLine?l.find(v=>v.lang.replace('_','-')==='en-GB'):l.find(v=>v.localService&&/^en/.test(v.lang))))(y.getVoices());if(v)u.voice=v;y.speak(u)}catch(e){}};
+const {note,fx,say}=(()=>{
+const FXI={"bell1320":[0,20400],"bite":[20400,6960],"box330":[27360,24720],"click":[52080,1440],"horn392":[53520,6960],"mar1047":[60480,8880],"mar330":[69360,9600],"mar523":[78960,10560],"pop440":[89520,6240],"quack":[95760,7200],"till":[102960,4800]},VOI={"Bear!":[0,5376],"Grrr!":[5376,8448],"Bear needs the potty!":[13824,10944],"Bear is sitting on the potty.":[24768,14592],"Bear did a wee in the potty!":[39360,13824],"Well done!":[53184,6912],"Tip the wee into the toilet.":[60096,13632],"Flush!":[73728,5184],"Bye bye, wee!":[78912,11904],"Bear needs a wee!":[90816,9984],"A sticker for Bear!":[100800,10368],"Pig!":[111168,3264],"Oink oink!":[114432,6720],"Pig needs the potty!":[121152,10944],"Pig is sitting on the potty.":[132096,12864],"Pig did a poo in the potty!":[144960,14016],"Tip the poo into the toilet.":[158976,12864],"Bye bye, poo!":[171840,10752],"Pig needs a poo!":[182592,9792],"A sticker for Pig!":[192384,9600],"Panda!":[201984,6912],"Munch munch!":[208896,8064],"Panda needs the potty!":[216960,11520],"Panda is sitting on the potty.":[228480,15168],"Oops!":[243648,3840],"Panda had a little accident.":[247488,14208],"Never mind!":[261696,6720],"Good try, Panda!":[268416,10752],"Now let's try the potty, Panda.":[279168,19776],"A sticker for Panda!":[298944,11136],"Rabbit!":[310080,9216],"Hop hop!":[319296,5376],"Rabbit needs the potty!":[324672,11328],"Rabbit is sitting on the potty.":[336000,15168],"Rabbit did a wee in the potty!":[351168,14976],"Rabbit needs a wee!":[366144,11712],"A sticker for Rabbit!":[377856,10560],"Elephant!":[388416,6912],"Toot toot!":[395328,6720],"Elephant needs the potty!":[402048,11904],"Elephant is sitting on the potty.":[413952,15360],"Elephant did a poo in the potty!":[429312,14784],"Elephant needs a poo!":[444096,11136],"A sticker for Elephant!":[455232,12480],"Toilet!":[467712,5760],"Tap!":[473472,3840],"Potty!":[477312,4608],"Toilet paper!":[481920,8064],"Cloth!":[489984,4224],"Let's wipe it up.":[494208,7680],"All clean!":[501888,7488],"Psss, psss, psss.":[509376,16704],"Plop!":[526080,3456],"Sitting nicely.":[529536,9600],"Wipe, wipe, wipe.":[539136,18624],"Now let's wipe.":[557760,8064],"In it goes!":[565824,8064],"Now press the flush!":[573888,10944],"Wash, wash, wash.":[584832,11712],"Lots of soap!":[596544,6720],"Wash your hands!":[603264,7488],"Lovely clean hands!":[610752,10752],"Well done, everyone!":[621504,11328],"Time for bed.":[632832,7872],"Night night.":[640704,8064]},clips=new Map();
+const packs={},pack=f=>packs[f]||(packs[f]=fetch(f).then(r=>{if(!r.ok)throw 0;return r.arrayBuffer()}).catch(e=>{delete packs[f];throw e}));
+const clip=(f,[o,n])=>{const k=f+o;if(!clips.has(k)){const p=pack(f).then(b=>ac.decodeAudioData(b.slice(o,o+n)));p.catch(()=>clips.delete(k));clips.set(k,p)}return clips.get(k)};
+pack('sounds.mp3').catch(()=>{});pack('potty-time-voice.mp3').catch(()=>{});
+/* play even when an iPhone is switched to silent, as the spoken voice always did */
+try{navigator.audioSession.type='playback'}catch(e){}
+document.addEventListener('visibilitychange',()=>{if(ac)document.hidden?ac.suspend():ac.resume()});
+let tapped=0;document.addEventListener('pointerdown',()=>{tapped=Date.now();if(ac&&ac.state!='running')ac.resume()},true);
+const hit=(b,t,v,rate=1)=>{const s=ac.createBufferSource(),a=ac.createGain();s.buffer=b;s.playbackRate.value=rate;a.gain.value=v;s.connect(a).connect(ac.destination);s.start(Math.max(t,ac.currentTime));return s};
+const fx=(n,v=.5,when=0,rate=1)=>{if(!ac)return;const t=ac.currentTime+when;clip('sounds.mp3',FXI[n]).then(b=>{if(t>ac.currentTime-.25)hit(b,t,v,rate)}).catch(()=>{})};
+/* f: pitch, d: length, when: delay, v: loudness, to: pitch to slide to */
+const note=(f,d=.2,when=0,type='sine',v=.18,to)=>{if(!ac)return;
+ if(type=='horn')return fx('horn392',v*2.4,when,f/392);
+ if(type=='pop')return fx('pop440',v*3.4,when,f/440);
+ if(type=='square'&&f>=600)return fx('click',v*4,when,f/1150);
+ if(!to&&f>=240&&type!='square'&&type!='sawtooth'){
+  if(f>=1200&&d>=.3)return fx('bell1320',v*2,when,f/1320);
+  if(type=='sine'&&d>=.8)return fx('box330',v*3.4,when,f/330);
+  const b=f<420?330:f<760?523:1047;return fx('mar'+b,Math.min(.8,v*3),when,f/b)}
+ const t=ac.currentTime+when,o=ac.createOscillator(),a=ac.createGain();let q=o;o.type=type;o.frequency.setValueAtTime(f,t);if(to)o.frequency.exponentialRampToValueAtTime(to,t+d);
+ if(type!='sine'){q=ac.createBiquadFilter();q.type='lowpass';q.frequency.value=520;o.connect(q);v*=1.5}
+ a.gain.setValueAtTime(.0001,t);a.gain.exponentialRampToValueAtTime(v,t+.015);a.gain.exponentialRampToValueAtTime(.0001,t+d);q.connect(a).connect(ac.destination);o.start(t);o.stop(t+d+.05)};
+/* the phone's own voice, only if a recording is missing */
+const phoneSay=t=>{try{const y=window.speechSynthesis;if(!y)return;y.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='en-GB';u.rate=.85;u.pitch=1.15;const v=(l=>l.find(v=>v.localService&&v.lang.replace('_','-')==='en-GB')||(navigator.onLine?l.find(v=>v.lang.replace('_','-')==='en-GB'):l.find(v=>v.localService&&/^en/.test(v.lang))))(y.getVoices());if(v)u.voice=v;y.speak(u)}catch(e){}};
+/* a line is played sentence by sentence; a made-up name ("Pig strawberry helicopter!") is played in two parts */
+const parts=t=>(t.match(/[^.!?]+[.!?]*/g)||[]).map(s=>s.trim()).filter(Boolean).flatMap(s=>{
+ if(VOI[s])return[s];const w=s.split(' ');for(let i=w.length-1;i>0;i--){const a=w.slice(0,i).join(' '),b=w.slice(i).join(' '),c=b[0].toUpperCase()+b.slice(1);if(VOI[a]&&VOI[c])return[a,c]}return[null]});
+let saying=0,talk=[],talkEnd=0,talking='';
+const say=t=>{if(t==talking&&ac&&talkEnd>ac.currentTime)return;const me=++saying,l=parts(t);try{speechSynthesis.cancel()}catch(e){}
+ if(!ac||l.includes(null))return phoneSay(t);
+ Promise.all(l.map(s=>clip('potty-time-voice.mp3',VOI[s]))).then(bs=>{if(me!=saying)return;const now=ac.currentTime;
+  /* a tap is answered straight away; otherwise let the last line finish if it is nearly done */
+  let at=now;if(talkEnd>now&&talkEnd-now<(Date.now()-tapped<500?.35:1.6))at=talkEnd+.05;else for(const s of talk)try{s.stop()}catch(e){}
+  talk=bs.map((b,i)=>{const s=hit(b,at,1);at+=b.duration+(/[.!?]$/.test(l[i])?.14:0);return s});talkEnd=at;talking=t;
+ }).catch(()=>{if(me==saying)phoneSay(t)})};
+return{note,fx,say}})();
 
 /* ---------- animals ---------- */
 const A={
@@ -178,7 +214,7 @@ function setup(){
  pal.el.addEventListener('pointerdown',e=>{if(phase=='go')grab(e,pal);else if(playing){lastTouch=Date.now();say(`${nm()}! ${A[me().k].z}`)}});key(pal.el,'go',()=>sit());
  $('pud').innerHTML='';$('toy').innerHTML=`<rect x="-80" y="-70" width="160" height="126" fill="transparent"/>${me().toy()}`;
 }
-const horn=()=>{for(const w of[0,.24]){note(330,.17,w,'triangle',.18);note(415,.17,w,'triangle',.14)}};
+const horn=()=>{for(const w of[0,.24]){note(330,.17,w,'horn',.18);note(415,.17,w,'horn',.14)}};
 $('toy').addEventListener('pointerdown',()=>{if(playing){lastTouch=Date.now();horn()}});
 const body=()=>pal.el.querySelector('.b');
 const glide=async(o,to,ms=350)=>{const{x,y,s}=o;o.busy=true;await tween(ms,k=>set(o,{x:x+(to().x-x)*k,y:y+(to().y-y)*k,s:s+(to().s-s)*k}));o.busy=false};
@@ -263,7 +299,7 @@ async function bedtime(){
 
 /* ---------- dragging ---------- */
 const held=new Map(),pos=e=>({x:e.clientX/K,y:e.clientY/K}),near=(o,p,d)=>Math.hypot(o.x-p.x,o.y-p.y)<d;
-function grab(e,o){if(!playing||o.busy||held.size)return;e.preventDefault();const m=pos(e);o.busy=true;lastTouch=Date.now();hideHint();held.set(e.pointerId,{o,dx:o.x-m.x,dy:o.y-m.y,sx:m.x,sy:m.y,x:m.x,y:m.y});try{svg.setPointerCapture(e.pointerId)}catch(_){}note(440,.12,0,'sine',.1)}
+function grab(e,o){if(!playing||o.busy||held.size)return;e.preventDefault();const m=pos(e);o.busy=true;lastTouch=Date.now();hideHint();held.set(e.pointerId,{o,dx:o.x-m.x,dy:o.y-m.y,sx:m.x,sy:m.y,x:m.x,y:m.y});try{svg.setPointerCapture(e.pointerId)}catch(_){}note(440,.12,0,'pop',.1)}
 svg.addEventListener('pointermove',e=>{const h=held.get(e.pointerId);if(!h)return;const m=pos(e),{o}=h,d=Math.hypot(m.x-h.x,m.y-h.y);h.x=m.x;h.y=m.y;o.x=m.x+h.dx;o.y=m.y+h.dy;at(o.el,o.x,o.y,o.s*1.08);lastTouch=Date.now();
  if(o===cloth&&phase=='mop'&&near(o,{x:G.wait.x+(port?62:70),y:H-34},95)){mess=Math.max(0,mess-d/260);$('pud').setAttribute('opacity',.25+.75*mess);if(Math.random()<.2)note(700+Math.random()*300,.06,0,'sine',.05,900);if(mess==0){held.clear();$('pud').removeAttribute('opacity');mopped()}}});
 const drop=e=>{const h=held.get(e.pointerId);if(!h)return;held.delete(e.pointerId);lastTouch=Date.now();const{o}=h,m=pos(e),tap=Math.hypot(m.x-h.sx,m.y-h.sy)<14;

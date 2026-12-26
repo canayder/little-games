@@ -38,9 +38,45 @@ const ease=t=>t<.5?2*t*t:1-2*(1-t)*(1-t);
 const tween=(ms,fn,e=ease)=>new Promise(r=>{const t0=performance.now();const f=t=>{const k=Math.min(1,Math.max(0,(t-t0)/ms));fn(e(k));k<1?requestAnimationFrame(f):r()};requestAnimationFrame(f)});
 
 /* ---------- sound ---------- */
+/* ---------- sounds: recorded clips, so every phone sounds the same ---------- */
 let ac;
-const note=(f,d=.2,when=0,type='sine',v=.18,to)=>{if(!ac)return;const t=ac.currentTime+when,o=ac.createOscillator(),a=ac.createGain();o.type=type;o.frequency.setValueAtTime(f,t);if(to)o.frequency.exponentialRampToValueAtTime(to,t+d);a.gain.setValueAtTime(.0001,t);a.gain.exponentialRampToValueAtTime(v,t+.015);a.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(a).connect(ac.destination);o.start(t);o.stop(t+d+.05)};
-const say=t=>{try{const y=window.speechSynthesis;if(!y)return;y.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='en-GB';u.rate=.85;u.pitch=1.15;const v=(l=>l.find(v=>v.localService&&v.lang.replace('_','-')==='en-GB')||(navigator.onLine?l.find(v=>v.lang.replace('_','-')==='en-GB'):l.find(v=>v.localService&&/^en/.test(v.lang))))(y.getVoices());if(v)u.voice=v;y.speak(u)}catch(e){}};
+const {note,fx,say}=(()=>{
+const FXI={"bell1320":[0,20400],"bite":[20400,6960],"box330":[27360,24720],"click":[52080,1440],"horn392":[53520,6960],"mar1047":[60480,8880],"mar330":[69360,9600],"mar523":[78960,10560],"pop440":[89520,6240],"quack":[95760,7200],"till":[102960,4800]},VOI={"We need some honey.":[0,8832],"We need an apple.":[8832,9600],"We need some honey and an apple.":[18432,14592],"Bear!":[33024,5376],"Grrr!":[38400,8448],"Bear is going shopping!":[46848,13056],"All done!":[59904,6912],"Thank you, Bear.":[66816,8256],"We need some sweetcorn.":[75072,10944],"We need a cupcake.":[86016,9792],"We need some sweetcorn and a cupcake.":[95808,17856],"Pig!":[113664,3264],"Oink oink!":[116928,6720],"Pig is going shopping!":[123648,12096],"Thank you, Pig.":[135744,7104],"We need a carrot.":[142848,8064],"We need a banana.":[150912,9984],"We need a carrot and a banana.":[160896,15168],"We need some watermelon.":[176064,12864],"We need a carrot and some watermelon.":[188928,17472],"We need a banana and some watermelon.":[206400,18432],"We need a carrot, a banana and some watermelon.":[224832,25920],"Cow!":[250752,6336],"Moo!":[257088,6336],"Cow is going shopping!":[263424,10560],"Thank you, Cow.":[273984,6912],"We need a sausage.":[280896,11136],"We need a sandwich.":[292032,10560],"We need a sausage and a sandwich.":[302592,16896],"We need some pizza.":[319488,11136],"We need a sausage and some pizza.":[330624,19968],"We need a sandwich and some pizza.":[350592,15936],"We need a sausage, a sandwich and some pizza.":[366528,26304],"Lion!":[392832,6912],"Roar!":[399744,5184],"Lion is going shopping!":[404928,13248],"Thank you, Lion.":[418176,10560],"We need a strawberry.":[428736,12096],"We need a strawberry and some watermelon.":[440832,20736],"We need a strawberry and a banana.":[461568,17856],"We need some watermelon and a banana.":[479424,18816],"We need a strawberry, some watermelon and a banana.":[498240,27072],"We need a fish.":[525312,9600],"We need a strawberry and a fish.":[534912,16512],"We need some watermelon and a fish.":[551424,16320],"We need a strawberry, some watermelon and a fish.":[567744,25152],"We need a banana and a fish.":[592896,16512],"We need a strawberry, a banana and a fish.":[609408,25152],"We need some watermelon, a banana and a fish.":[634560,24768],"We need a strawberry, some watermelon, a banana and a fish.":[659328,31296],"Panda!":[690624,6912],"Munch munch!":[697536,8064],"Panda is going shopping!":[705600,12288],"Thank you, Panda.":[717888,9408],"Honey!":[727296,4224],"Honey is not on the list.":[731520,12288],"Honey.":[743808,4416],"Carrot!":[748224,4224],"Carrot is not on the list.":[752448,12672],"Carrot.":[765120,5376],"Apple!":[770496,5184],"Apple is not on the list.":[775680,12672],"Apple.":[788352,5376],"Fish!":[793728,4416],"Fish is not on the list.":[798144,10752],"Fish.":[808896,4608],"Banana!":[813504,6336],"Banana is not on the list.":[819840,12672],"Banana.":[832512,6144],"Sweetcorn!":[838656,7488],"Sweetcorn is not on the list.":[846144,14208],"Sweetcorn.":[860352,7488],"Pizza!":[867840,5376],"Pizza is not on the list.":[873216,13056],"Pizza.":[886272,5376],"Strawberry!":[891648,7296],"Strawberry is not on the list.":[898944,15936],"Strawberry.":[914880,7104],"Watermelon!":[921984,7488],"Watermelon is not on the list.":[929472,15360],"Watermelon.":[944832,7680],"Cupcake!":[952512,5760],"Cupcake is not on the list.":[958272,12864],"Cupcake.":[971136,5568],"Sausage!":[976704,7488],"Sausage is not on the list.":[984192,14400],"Sausage.":[998592,6144],"Sandwich!":[1004736,8064],"Sandwich is not on the list.":[1012800,13056],"Sandwich.":[1025856,7296],"One!":[1033152,6912],"Two!":[1040064,4800],"Three!":[1044864,4992],"Four!":[1049856,4992],"Beep!":[1054848,3840],"To the till!":[1058688,6528],"Beep the shopping!":[1065216,8256],"Tap the food.":[1073472,7680],"Bye bye!":[1081152,5568],"The shop is closed.":[1086720,12096],"Time for bed.":[1098816,7872],"Night night, everyone.":[1106688,10560]},clips=new Map();
+const packs={},pack=f=>packs[f]||(packs[f]=fetch(f).then(r=>{if(!r.ok)throw 0;return r.arrayBuffer()}).catch(e=>{delete packs[f];throw e}));
+const clip=(f,[o,n])=>{const k=f+o;if(!clips.has(k)){const p=pack(f).then(b=>ac.decodeAudioData(b.slice(o,o+n)));p.catch(()=>clips.delete(k));clips.set(k,p)}return clips.get(k)};
+pack('sounds.mp3').catch(()=>{});pack('supermarket-voice.mp3').catch(()=>{});
+/* play even when an iPhone is switched to silent, as the spoken voice always did */
+try{navigator.audioSession.type='playback'}catch(e){}
+document.addEventListener('visibilitychange',()=>{if(ac)document.hidden?ac.suspend():ac.resume()});
+let tapped=0;document.addEventListener('pointerdown',()=>{tapped=Date.now();if(ac&&ac.state!='running')ac.resume()},true);
+const hit=(b,t,v,rate=1)=>{const s=ac.createBufferSource(),a=ac.createGain();s.buffer=b;s.playbackRate.value=rate;a.gain.value=v;s.connect(a).connect(ac.destination);s.start(Math.max(t,ac.currentTime));return s};
+const fx=(n,v=.5,when=0,rate=1)=>{if(!ac)return;const t=ac.currentTime+when;clip('sounds.mp3',FXI[n]).then(b=>{if(t>ac.currentTime-.25)hit(b,t,v,rate)}).catch(()=>{})};
+/* f: pitch, d: length, when: delay, v: loudness, to: pitch to slide to */
+const note=(f,d=.2,when=0,type='sine',v=.18,to)=>{if(!ac)return;
+ if(type=='horn')return fx('horn392',v*2.4,when,f/392);
+ if(type=='pop')return fx('pop440',v*3.4,when,f/440);
+ if(type=='square'&&f>=600)return fx('click',v*4,when,f/1150);
+ if(!to&&f>=240&&type!='square'&&type!='sawtooth'){
+  if(f>=1200&&d>=.3)return fx('bell1320',v*2,when,f/1320);
+  if(type=='sine'&&d>=.8)return fx('box330',v*3.4,when,f/330);
+  const b=f<420?330:f<760?523:1047;return fx('mar'+b,Math.min(.8,v*3),when,f/b)}
+ const t=ac.currentTime+when,o=ac.createOscillator(),a=ac.createGain();let q=o;o.type=type;o.frequency.setValueAtTime(f,t);if(to)o.frequency.exponentialRampToValueAtTime(to,t+d);
+ if(type!='sine'){q=ac.createBiquadFilter();q.type='lowpass';q.frequency.value=520;o.connect(q);v*=1.5}
+ a.gain.setValueAtTime(.0001,t);a.gain.exponentialRampToValueAtTime(v,t+.015);a.gain.exponentialRampToValueAtTime(.0001,t+d);q.connect(a).connect(ac.destination);o.start(t);o.stop(t+d+.05)};
+/* the phone's own voice, only if a recording is missing */
+const phoneSay=t=>{try{const y=window.speechSynthesis;if(!y)return;y.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='en-GB';u.rate=.85;u.pitch=1.15;const v=(l=>l.find(v=>v.localService&&v.lang.replace('_','-')==='en-GB')||(navigator.onLine?l.find(v=>v.lang.replace('_','-')==='en-GB'):l.find(v=>v.localService&&/^en/.test(v.lang))))(y.getVoices());if(v)u.voice=v;y.speak(u)}catch(e){}};
+/* a line is played sentence by sentence; a made-up name ("Pig strawberry helicopter!") is played in two parts */
+const parts=t=>(t.match(/[^.!?]+[.!?]*/g)||[]).map(s=>s.trim()).filter(Boolean).flatMap(s=>{
+ if(VOI[s])return[s];const w=s.split(' ');for(let i=w.length-1;i>0;i--){const a=w.slice(0,i).join(' '),b=w.slice(i).join(' '),c=b[0].toUpperCase()+b.slice(1);if(VOI[a]&&VOI[c])return[a,c]}return[null]});
+let saying=0,talk=[],talkEnd=0,talking='';
+const say=t=>{if(t==talking&&ac&&talkEnd>ac.currentTime)return;const me=++saying,l=parts(t);try{speechSynthesis.cancel()}catch(e){}
+ if(!ac||l.includes(null))return phoneSay(t);
+ Promise.all(l.map(s=>clip('supermarket-voice.mp3',VOI[s]))).then(bs=>{if(me!=saying)return;const now=ac.currentTime;
+  /* a tap is answered straight away; otherwise let the last line finish if it is nearly done */
+  let at=now;if(talkEnd>now&&talkEnd-now<(Date.now()-tapped<500?.35:1.6))at=talkEnd+.05;else for(const s of talk)try{s.stop()}catch(e){}
+  talk=bs.map((b,i)=>{const s=hit(b,at,1);at+=b.duration+(/[.!?]$/.test(l[i])?.14:0);return s});talkEnd=at;talking=t;
+ }).catch(()=>{if(me==saying)phoneSay(t)})};
+return{note,fx,say}})();
 
 /* ---------- animals ---------- */
 const A={
@@ -114,11 +150,11 @@ const size=()=>{const w=innerWidth,h=innerHeight;port=h>w;K=port?Math.min(w/390,
 const set=(o,p)=>{o.x=p.x;o.y=p.y;o.s=p.s;at(o.el,p.x,p.y,p.s)};
 const glide=async(o,to,ms=320,hop=0)=>{const{x,y,s}=o;o.busy=true;await tween(ms,k=>{const t=to();set(o,{x:x+(t.x-x)*k,y:y+(t.y-y)*k-hop*Math.sin(k*3.14),s:s+(t.s-s)*k})});o.busy=false};
 const button=(el,label,fn)=>{el.setAttribute('class','pal');el.setAttribute('role','button');el.setAttribute('tabindex','0');el.setAttribute('aria-label',label);el.addEventListener('keydown',e=>{if((e.key=='Enter'||e.key==' ')&&playing){e.preventDefault();touch();fn()}})};
-const grab=(e,o)=>{if(!playing||o.busy||held.size)return;e.preventDefault();const m=pos(e);o.busy=true;touch();held.set(e.pointerId,{o,dx:o.x-m.x,dy:o.y-m.y,sx:m.x,sy:m.y});try{svg.setPointerCapture(e.pointerId)}catch(_){}o.el.parentNode.append(o.el);at(o.el,o.x,o.y,o.s*1.12);note(440,.12,0,'sine',.12)};
+const grab=(e,o)=>{if(!playing||o.busy||held.size)return;e.preventDefault();const m=pos(e);o.busy=true;touch();held.set(e.pointerId,{o,dx:o.x-m.x,dy:o.y-m.y,sx:m.x,sy:m.y});try{svg.setPointerCapture(e.pointerId)}catch(_){}o.el.parentNode.append(o.el);at(o.el,o.x,o.y,o.s*1.12);note(440,.12,0,'pop',.12)};
 svg.addEventListener('pointermove',e=>{const h=held.get(e.pointerId);if(!h)return;const m=pos(e),{o}=h;lastTouch=Date.now();o.x=m.x+h.dx;o.y=m.y+h.dy-(Math.hypot(m.x-h.sx,m.y-h.sy)>12?12:0);at(o.el,o.x,o.y,o.s*1.12)});
 for(const x of['pointerup','pointercancel'])svg.addEventListener(x,e=>{const h=held.get(e.pointerId);if(!h)return;held.delete(e.pointerId);lastTouch=Date.now();const m=pos(e);dropped(h.o,Math.hypot(m.x-h.sx,m.y-h.sy)<14)});
 svg.addEventListener('mousedown',e=>e.preventDefault());
-const crunch=()=>{for(let i=0;i<3;i++)note(150-i*20,.06,i*.045,'square',.06)};
+const crunch=()=>{fx('bite',.55)};
 const cheer=()=>[523,659,784,1047].forEach((f,i)=>note(f,.28,i*.11,'triangle',.14));
 const stars=(x,y,n=10)=>{for(let i=0;i<(calm?4:n);i++){const a=i/n*6.28,e=g(`<path d="M0 -13L4 -4L13 -4L6 3L8 12L0 7L-8 12L-6 3L-13 -4L-4 -4Z" fill="${['#ffd23f','#fff','#ff7fb0','#59b8ec'][i%4]}"/>`,$('top'));tween(1100,k=>{at(e,x+Math.cos(a)*(40+90*k),y+Math.sin(a)*(40+80*k)+30*k*k,1,k*140);e.setAttribute('opacity',1-k*k)},k=>k).then(()=>e.remove())}};
 const ready=(ph,t)=>{phase=ph;say(t);playing=true;lastTouch=Date.now()};
@@ -226,7 +262,7 @@ async function toTill(){
 }
 async function scan(o){
  if(o.busy)return;o.busy=true;o.st='bag';const y=G.belt-36,s=o.s;scanned++;const n=scanned;
- await glide(o,()=>({x:G.scan,y,s}),260);note(1245,.16,0,'square',.09);$('las')?.setAttribute('fill','#7dff6b');$('num').textContent=n;say(`Beep! ${it(o.f)}. ${NUM[n-1]}!`);
+ await glide(o,()=>({x:G.scan,y,s}),260);fx('till',.3);$('las')?.setAttribute('fill','#7dff6b');$('num').textContent=n;say(`Beep! ${it(o.f)}. ${NUM[n-1]}!`);
  if(!calm)tween(300,k=>$('cash')?.setAttribute('transform',`translate(0 ${-7*Math.sin(k*3.14)})`));await wait(420);$('las')?.setAttribute('fill','#ff5a4d');
  $('bagfood').append(o.el);await glide(o,()=>({x:G.bag,y:G.belt-88,s:.55}),300,26);await glide(o,()=>bagAt(),220);o.busy=true;note(200,.1,0,'sine',.18,120);lastTouch=Date.now();
  if(foods.every(f=>f.st=='bag')&&n==foods.length){await wait(700);if(phase=='scan')paid()}
