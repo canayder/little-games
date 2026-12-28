@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="en-GB"><head><meta charset="utf-8">
+<title>Airport</title>
+<meta name="claude:search" content="Airport is a gentle plane game for toddlers. Swipe down to land a big plane full of animals, drag the suitcases on board, then swipe up and watch it take off and fly away. Five planes land and leave, including double deckers and propeller planes, then everyone goes to sleep. A calm cartoon airport with a runway and a control tower, for young children.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<style>@font-face{font-family:"Baloo 2";font-weight:400 800;font-display:block;src:url(baloo2.woff2) format("woff2")}</style>
+<style>
+:root{color-scheme:light}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none;background:#86d3f5;color:#17324d;font:600 17px/1.4 "Baloo 2",ui-rounded,system-ui,sans-serif;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:none}
+svg{display:block}#s{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
+.pal{cursor:grab}.pal:focus-visible,button:focus-visible{outline:4px solid #17324d;outline-offset:4px}
+.shut{display:none}.night .open{display:none}.night .shut{display:inline}
+#start{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;padding:max(5vh,14px) 20px 20px;text-align:center;pointer-events:none}
+#start *{pointer-events:auto}
+h1{font-size:min(42px,11vw);font-weight:800;line-height:1;margin:0 0 12px}
+button{font:inherit;border:0;cursor:pointer;touch-action:manipulation}
+#play{background:#17324d;color:#fff;font-size:26px;font-weight:800;padding:12px 44px;border-radius:40px;min-height:64px}
+#start p{position:absolute;bottom:10px;left:20px;right:20px;margin:0 auto;max-width:360px;background:#fff;border-radius:16px;padding:8px 14px;font-size:15px}
+#again{position:fixed;left:50%;top:11%;transform:translateX(-50%);min-height:52px;padding:8px 24px;border-radius:30px;color:#fff;background:linear-gradient(90deg,#6b7fd0 50%,#33448a 50%) 100% 0/200% 100%;white-space:nowrap}
+#again.hold{background-position:0 0;transition:background-position 2s linear}
+[hidden]{display:none!important}
+#s:focus{outline:none}
+.idle .deco{display:none}.go{animation:go 1.1s ease-in-out infinite alternate}@keyframes go{from{opacity:.2}to{opacity:1}}@media(prefers-reduced-motion:reduce){.go{animation:none;opacity:.8}}
+#start p{font-size:14px}
+</style></head><body>
+<svg id="s" role="application" aria-label="Airport game. Land the plane, load the suitcases, then take off."><g id="bg"></g><g id="far" pointer-events="none"></g><g id="planeL"></g><g id="puff" pointer-events="none"></g><g id="folkL"></g><g id="bagL"></g><g id="dim" pointer-events="none"></g><g id="nap" pointer-events="none"></g><g id="top" pointer-events="none"></g></svg>
+<div id="start"><h1>Airport</h1><button id="play">Play</button><p>Grown-ups: swipe down to land, load the suitcases, swipe up to take off. Five planes, then bedtime.</p></div>
+<button id="again" hidden>Grown-ups: hold to play again</button>
+<script>
+{
+const $=i=>document.getElementById(i),svg=$('s'),NS='http://www.w3.org/2000/svg';
+const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const g=(html,parent)=>{const e=document.createElementNS(NS,'g');e.innerHTML=html;parent&&parent.append(e);return e};
+const at=(e,x,y,s=1,r=0)=>e.setAttribute('transform',`translate(${x} ${y}) rotate(${r}) scale(${s})`);
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+const ease=t=>t<.5?2*t*t:1-2*(1-t)*(1-t);
+const tween=(ms,fn,e=ease)=>new Promise(r=>{const t0=performance.now();const f=t=>{const k=Math.min(1,Math.max(0,(t-t0)/ms));fn(e(k));k<1?requestAnimationFrame(f):r()};requestAnimationFrame(f)});
+
+/* ---------- sound ---------- */
+/* ---------- sounds: recorded clips, so every phone sounds the same ---------- */
+let ac;
+const {note,fx,say}=(()=>{
+const FXI={"bell1320":[0,20400],"bite":[20400,6960],"box330":[27360,24720],"click":[52080,1440],"horn392":[53520,6960],"mar1047":[60480,8880],"mar330":[69360,9600],"mar523":[78960,10560],"pop440":[89520,6240],"quack":[95760,7200],"till":[102960,4800]},VOI={"Off to the beach!":[0,8256],"Pig!":[8256,3264],"Oink oink!":[11520,6720],"Panda!":[18240,6912],"Munch munch!":[25152,8064],"Rabbit!":[33216,9216],"Hop hop!":[42432,5376],"Off to the snow!":[47808,9024],"Dog!":[56832,5760],"Woof woof!":[62592,8640],"Elephant!":[71232,6912],"Toot toot!":[78144,6720],"Duck!":[84864,4416],"Quack quack!":[89280,11136],"Off to the jungle!":[100416,9600],"Bear!":[110016,5376],"Grrr!":[115392,8448],"Frog!":[123840,4608],"Ribbit!":[128448,4992],"Cat!":[133440,4992],"Meow!":[138432,6528],"Off to the big city!":[144960,10752],"Cow!":[155712,6336],"Moo!":[162048,6336],"Lion!":[168384,6912],"Roar!":[175296,5184],"Off to Granny's house!":[180480,10944],"Sheep!":[191424,5184],"Baa!":[196608,14400],"One suitcase!":[211008,9024],"Two suitcases!":[220032,9216],"Three suitcases!":[229248,9216],"Bye bye, plane!":[238464,13632],"Plane!":[252096,5184],"Look!":[257280,2496],"A plane is coming!":[259776,10560],"Swipe down to land the plane!":[270336,14400],"Down, down, down!":[284736,12288],"Bump!":[297024,5568],"The plane has landed!":[302592,10560],"Everybody off!":[313152,9792],"Bye bye!":[322944,5568],"Put the suitcases on the plane!":[328512,14976],"Suitcase!":[343488,6144],"Ready for take-off!":[349632,9024],"Swipe up!":[358656,6528],"Up, up and away!":[365184,12288],"What a busy airport!":[377472,11904],"Time for bed.":[389376,7872],"Night night, little pilot.":[397248,12480]},clips=new Map();
+const packs={},pack=f=>packs[f]||(packs[f]=fetch(f).then(r=>{if(!r.ok)throw 0;return r.arrayBuffer()}).catch(e=>{delete packs[f];throw e}));
+const clip=(f,[o,n])=>{const k=f+o;if(!clips.has(k)){const p=pack(f).then(b=>ac.decodeAudioData(b.slice(o,o+n)));p.catch(()=>clips.delete(k));clips.set(k,p)}return clips.get(k)};
+pack('sounds.mp3').catch(()=>{});pack('airport-voice.mp3').catch(()=>{});
+/* play even when an iPhone is switched to silent, as the spoken voice always did */
+try{navigator.audioSession.type='playback'}catch(e){}
+document.addEventListener('visibilitychange',()=>{if(ac)document.hidden?ac.suspend():ac.resume()});
+let tapped=0;document.addEventListener('pointerdown',()=>{tapped=Date.now();if(ac&&ac.state!='running')ac.resume()},true);
+const hit=(b,t,v,rate=1)=>{const s=ac.createBufferSource(),a=ac.createGain();s.buffer=b;s.playbackRate.value=rate;a.gain.value=v;s.connect(a).connect(ac.destination);s.start(Math.max(t,ac.currentTime));return s};
+const fx=(n,v=.5,when=0,rate=1)=>{if(!ac)return;const t=ac.currentTime+when;clip('sounds.mp3',FXI[n]).then(b=>{if(t>ac.currentTime-.25)hit(b,t,v,rate)}).catch(()=>{})};
+/* f: pitch, d: length, when: delay, v: loudness, to: pitch to slide to */
+const note=(f,d=.2,when=0,type='sine',v=.18,to)=>{if(!ac)return;
+ if(type=='horn')return fx('horn392',v*2.4,when,f/392);
+ if(type=='pop')return fx('pop440',v*3.4,when,f/440);
+ if(type=='square'&&f>=600)return fx('click',v*4,when,f/1150);
+ if(!to&&f>=240&&type!='square'&&type!='sawtooth'){
+  if(f>=1200&&d>=.3)return fx('bell1320',v*2,when,f/1320);
+  if(type=='sine'&&d>=.8)return fx('box330',v*3.4,when,f/330);
+  const b=f<420?330:f<760?523:1047;return fx('mar'+b,Math.min(.8,v*3),when,f/b)}
+ const t=ac.currentTime+when,o=ac.createOscillator(),a=ac.createGain();let q=o;o.type=type;o.frequency.setValueAtTime(f,t);if(to)o.frequency.exponentialRampToValueAtTime(to,t+d);
+ if(type!='sine'){q=ac.createBiquadFilter();q.type='lowpass';q.frequency.value=520;o.connect(q);v*=1.5}
+ a.gain.setValueAtTime(.0001,t);a.gain.exponentialRampToValueAtTime(v,t+.015);a.gain.exponentialRampToValueAtTime(.0001,t+d);q.connect(a).connect(ac.destination);o.start(t);o.stop(t+d+.05)};
+/* the phone's own voice, only if a recording is missing */
+const phoneSay=t=>{try{const y=window.speechSynthesis;if(!y)return;y.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='en-GB';u.rate=.85;u.pitch=1.15;const v=(l=>l.find(v=>v.localService&&v.lang.replace('_','-')==='en-GB')||(navigator.onLine?l.find(v=>v.lang.replace('_','-')==='en-GB'):l.find(v=>v.localService&&/^en/.test(v.lang))))(y.getVoices());if(v)u.voice=v;y.speak(u)}catch(e){}};
+/* a line is played sentence by sentence; a made-up name ("Pig strawberry helicopter!") is played in two parts */
+const parts=t=>(t.match(/[^.!?]+[.!?]*/g)||[]).map(s=>s.trim()).filter(Boolean).flatMap(s=>{
+ if(VOI[s])return[s];const w=s.split(' ');for(let i=w.length-1;i>0;i--){const a=w.slice(0,i).join(' '),b=w.slice(i).join(' '),c=b[0].toUpperCase()+b.slice(1);if(VOI[a]&&VOI[c])return[a,c]}return[null]});
+let saying=0,talk=[],talkEnd=0,talking='';
+const say=t=>{if(t==talking&&ac&&talkEnd>ac.currentTime)return;const me=++saying,l=parts(t);try{speechSynthesis.cancel()}catch(e){}
+ if(!ac||l.includes(null))return phoneSay(t);
+ Promise.all(l.map(s=>clip('airport-voice.mp3',VOI[s]))).then(bs=>{if(me!=saying)return;const now=ac.currentTime;
+  /* a tap is answered straight away; otherwise let the last line finish if it is nearly done */
+  let at=now;if(talkEnd>now&&talkEnd-now<(Date.now()-tapped<500?.35:1.6))at=talkEnd+.05;else for(const s of talk)try{s.stop()}catch(e){}
+  talk=bs.map((b,i)=>{const s=hit(b,at,1);at+=b.duration+(/[.!?]$/.test(l[i])?.14:0);return s});talkEnd=at;talking=t;
+ }).catch(()=>{if(me==saying)phoneSay(t)})};
+return{note,fx,say}})();
+
+/* ---------- animals ---------- */
+const A={
+ bear:{n:'Bear',z:'Grrr!',c:'#a5683a',i:'#e9bd8c',j:'#ffcf33',e:'round',m:1},
+ pig:{n:'Pig',z:'Oink oink!',c:'#ff9fb5',i:'#f4738f',j:'#3f8fe0',e:'point',snout:1},
+ cow:{n:'Cow',z:'Moo!',c:'#fffaf0',i:'#ffb9b0',j:'#3aa557',e:'side',ec:'#4a3a35',horn:1,patch:1,m:1},
+ sheep:{n:'Sheep',z:'Baa!',c:'#5a4a4a',i:'#7a6666',j:'#fff6e4',e:'side',wool:1,m:1,lt:1},
+ duck:{n:'Duck',z:'Quack quack!',c:'#ffd93b',i:'#ff8d1f',j:'#e8483f',bill:1},
+ cat:{n:'Cat',z:'Meow!',c:'#f59a3c',i:'#ffe0b8',j:'#7a55c7',e:'point',m:1,wh:1},
+ dog:{n:'Dog',z:'Woof woof!',c:'#e8c08a',i:'#fff1d9',j:'#e8483f',e:'flop',ec:'#8a5a34',m:1},
+ rabbit:{n:'Rabbit',z:'Hop hop!',c:'#d9d3dc',i:'#ffb8c8',j:'#2fb1a8',e:'long',m:1,mc:'#fff'},
+ lion:{n:'Lion',z:'Roar!',c:'#f8bf4b',i:'#ffe9b8',j:'#3f8fe0',e:'round',mane:1,m:1},
+ elephant:{n:'Elephant',z:'Toot toot!',c:'#93a8bd',i:'#d3a9b8',j:'#ffcf33',e:'big',trunk:1},
+ frog:{n:'Frog',z:'Ribbit!',c:'#5fbf4a',i:'#a9e48a',j:'#ff8d1f',frog:1},
+ panda:{n:'Panda',z:'Munch munch!',c:'#ffffff',i:'#33333b',j:'#e8483f',e:'round',ec:'#33333b',m:1,mc:'#fff',eye:1}
+};
+const two=f=>f(-1)+f(1);
+const draw=k=>{const a=A[k],ec=a.ec||a.c;let h='';
+ h+=`<path d="M-32 62V38Q-32 12 0 12T32 38V62Z" fill="${a.j}"/><path d="M12 14Q32 20 32 38V62H18V38Q18 22 12 14Z" fill="#000" opacity=".12"/>`;
+ h+=two(s=>`<ellipse cx="${s*15}" cy="62" rx="13" ry="7" fill="${a.c}"/>`);
+ if(a.wool)h+=[0,45,90,135,180,225,270,315].map(d=>`<circle cx="${28*Math.cos(d*Math.PI/180)}" cy="${-20+28*Math.sin(d*Math.PI/180)}" r="15" fill="#fff6e4"/>`).join('');
+ if(a.mane)h+=[...Array(12)].map((_,i)=>`<circle cx="${32*Math.cos(i*.5236)}" cy="${-18+32*Math.sin(i*.5236)}" r="12" fill="#c8641c"/>`).join('');
+ if(a.e=='round')h+=two(s=>`<circle cx="${s*26}" cy="-44" r="13" fill="${ec}"/><circle cx="${s*26}" cy="-43" r="7" fill="${a.ec?ec:a.i}"/>`);
+ if(a.e=='big')h+=two(s=>`<ellipse cx="${s*36}" cy="-22" rx="21" ry="26" fill="${ec}"/><ellipse cx="${s*37}" cy="-21" rx="13" ry="18" fill="${a.i}"/>`);
+ if(a.e=='point')h+=two(s=>`<path d="M${s*8} -46Q${s*24} -68 ${s*34} -62Q${s*38} -44 ${s*32} -28Z" fill="${ec}"/><path d="M${s*18} -46Q${s*26} -56 ${s*30} -55Q${s*32} -46 ${s*29} -36Z" fill="${a.i}"/>`);
+ if(a.e=='side')h+=two(s=>`<ellipse cx="${s*37}" cy="-28" rx="14" ry="8" transform="rotate(${s*18} ${s*37} -28)" fill="${ec}"/>`);
+ if(a.e=='long')h+=two(s=>`<ellipse cx="${s*14}" cy="-58" rx="9" ry="24" transform="rotate(${s*8} ${s*14} -58)" fill="${ec}"/><ellipse cx="${s*14}" cy="-57" rx="4.5" ry="17" transform="rotate(${s*8} ${s*14} -57)" fill="${a.i}"/>`);
+ if(a.horn)h+=two(s=>`<path d="M${s*12} -48Q${s*26} -50 ${s*24} -64Q${s*10} -62 ${s*8} -48Z" fill="#e6cf9c"/>`);
+ if(a.frog)h+=two(s=>`<circle cx="${s*17}" cy="-46" r="13" fill="${a.c}"/>`);
+ h+=`<ellipse cx="0" cy="-18" rx="${a.wool?25:34}" ry="${a.wool?28:32}" fill="${a.c}"/>`;
+ if(a.wool)h+=`<ellipse cx="0" cy="-44" rx="20" ry="10" fill="#fff6e4"/>`;
+ if(a.patch)h+=`<path d="M4 -49Q34 -46 33 -20Q22 -8 10 -20Q2 -34 4 -49Z" fill="#4a3a35"/>`;
+ if(a.eye)h+=two(s=>`<ellipse cx="${s*14}" cy="-22" rx="10" ry="12" transform="rotate(${s*25} ${s*14} -22)" fill="#33333b"/>`);
+ if(a.e=='flop')h+=two(s=>`<path d="M${s*16} -48Q${s*42} -52 ${s*42} -14Q${s*36} -2 ${s*28} -14Q${s*28} -34 ${s*16} -48Z" fill="${ec}"/>`);
+ if(a.m)h+=`<ellipse cx="0" cy="-6" rx="17" ry="13" fill="${a.mc||a.i}"/><ellipse cx="0" cy="-12" rx="6" ry="4.5" fill="#3a2a2a"/><path d="M-7 -4Q0 4 7 -4" fill="none" stroke="#3a2a2a" stroke-width="2.5" stroke-linecap="round"/>`;
+ if(a.snout)h+=`<ellipse cx="0" cy="-10" rx="15" ry="11" fill="${a.i}"/>${two(s=>`<ellipse cx="${s*5}" cy="-10" rx="2.6" ry="4" fill="#a83c58"/>`)}<path d="M-7 5Q0 10 7 5" fill="none" stroke="#a83c58" stroke-width="2.5" stroke-linecap="round"/>`;
+ if(a.bill)h+=`<path d="M-20 -10Q0 -22 20 -10Q14 4 0 4T-20 -10Z" fill="${a.i}"/><path d="M-17 -8Q0 -2 17 -8" fill="none" stroke="#c45f0c" stroke-width="2.5"/><path d="M-3 -49Q-10 -62 2 -62Q0 -56 8 -58Q8 -50 3 -49Z" fill="${a.c}"/>`;
+ if(a.trunk)h+=`<path d="M-9 -16Q0 -20 9 -16Q9 4 14 12Q22 16 22 8" fill="none" stroke="#7e94aa" stroke-width="3"/><path d="M-8 -14Q0 -18 8 -14Q8 6 18 8Q22 16 12 18Q-8 16 -8 -14Z" fill="#a4b7ca"/>`;
+ if(a.frog)h+=`<path d="M-20 -8Q0 10 20 -8" fill="none" stroke="#28662a" stroke-width="3.5" stroke-linecap="round"/>`;
+ if(a.wh)h+=two(s=>`<path d="M${s*18} -8L${s*38} -12M${s*18} -4L${s*38} -2" stroke="#8a4b12" stroke-width="2"/>`);
+ const ex=a.frog?17:13,ey=a.frog?-47:-26,w=a.lt||a.eye;
+ h+=two(s=>`<g class="open"><circle cx="${s*ex}" cy="${ey}" r="${w||a.frog||a.patch?7:6}" fill="${w||a.frog||a.patch?'#fff':'#2a2024'}"/><circle cx="${s*ex}" cy="${ey}" r="4.5" fill="#2a2024"/><circle cx="${s*ex+1.8}" cy="${ey-2}" r="1.8" fill="#fff"/></g><path class="shut" d="M${s*ex-6} ${ey}q6 6 12 0" fill="none" stroke="${w?'#fff':a.patch&&s>0?'#fff':'#2a2024'}" stroke-width="3" stroke-linecap="round"/>`);
+ h+=two(s=>`<circle cx="${s*24}" cy="-10" r="5" fill="#ff6f7d" opacity=".35"/>`);
+ return h};
+
+
+const cloud=(x,y,s,o=1)=>`<path transform="translate(${x} ${y}) scale(${s})" opacity="${o}" d="M-50 20a18 18 0 0 1 4-35a28 28 0 0 1 50-10a22 22 0 0 1 36 14a16 16 0 0 1 4 31z" fill="#fff"/>`;
+const tree=(x,y,s)=>`<g transform="translate(${x} ${y}) scale(${s})"><rect x="-5" y="-30" width="10" height="34" fill="#8a5a34"/><circle cy="-54" r="30" fill="#4aa84f"/><path d="M8 -83A30 30 0 0 1 0 -24Q28 -46 8 -83Z" fill="#37893f"/></g>`;
+
+/* ---------- shared by the shopping and cooking games: size, dragging, hints, start and end ---------- */
+let W=390,H=670,K=1,port=true,round=0,phase='',playing=false,dark=0,lastTouch=0;
+const held=new Map(),pos=e=>({x:e.clientX/K,y:e.clientY/K}),near=(a,b,d)=>Math.hypot(a.x-b.x,a.y-b.y)<d,cap=s=>s[0].toUpperCase()+s.slice(1);
+const touch=()=>{lastTouch=Date.now();hideHint()};
+const size=()=>{const w=innerWidth,h=innerHeight;port=h>w;K=port?Math.min(w/390,h/670):Math.min(w/640,h/420);W=w/K;H=h/K;svg.setAttribute('viewBox',`0 0 ${W} ${H}`)};
+const set=(o,p)=>{o.x=p.x;o.y=p.y;o.s=p.s;at(o.el,p.x,p.y,p.s)};
+const glide=async(o,to,ms=320,hop=0)=>{const{x,y,s}=o;o.busy=true;await tween(ms,k=>{const t=to();set(o,{x:x+(t.x-x)*k,y:y+(t.y-y)*k-hop*Math.sin(k*3.14),s:s+(t.s-s)*k})});o.busy=false};
+const button=(el,label,fn)=>{el.setAttribute('class','pal');el.setAttribute('role','button');el.setAttribute('tabindex','0');el.setAttribute('aria-label',label);el.addEventListener('keydown',e=>{if((e.key=='Enter'||e.key==' ')&&playing){e.preventDefault();touch();fn()}})};
+const grab=(e,o)=>{if(!playing||o.busy||held.size)return;e.preventDefault();const m=pos(e);o.busy=true;touch();held.set(e.pointerId,{o,dx:o.x-m.x,dy:o.y-m.y,sx:m.x,sy:m.y});try{svg.setPointerCapture(e.pointerId)}catch(_){}o.el.parentNode.append(o.el);at(o.el,o.x,o.y,o.s*1.12);note(440,.12,0,'pop',.12)};
+svg.addEventListener('pointermove',e=>{const h=held.get(e.pointerId);if(!h)return;const m=pos(e),{o}=h;lastTouch=Date.now();o.x=m.x+h.dx;o.y=m.y+h.dy-(Math.hypot(m.x-h.sx,m.y-h.sy)>12?12:0);at(o.el,o.x,o.y,o.s*1.12)});
+for(const x of['pointerup','pointercancel'])svg.addEventListener(x,e=>{const h=held.get(e.pointerId);if(!h)return;held.delete(e.pointerId);lastTouch=Date.now();const m=pos(e);dropped(h.o,Math.hypot(m.x-h.sx,m.y-h.sy)<14)});
+svg.addEventListener('mousedown',e=>e.preventDefault());
+const crunch=()=>{fx('bite',.55)};
+const cheer=()=>[523,659,784,1047].forEach((f,i)=>note(f,.28,i*.11,'triangle',.14));
+const stars=(x,y,n=10)=>{for(let i=0;i<(calm?4:n);i++){const a=i/n*6.28,e=g(`<path d="M0 -13L4 -4L13 -4L6 3L8 12L0 7L-8 12L-6 3L-13 -4L-4 -4Z" fill="${['#ffd23f','#fff','#ff7fb0','#59b8ec'][i%4]}"/>`,$('top'));tween(1100,k=>{at(e,x+Math.cos(a)*(40+90*k),y+Math.sin(a)*(40+80*k)+30*k*k,1,k*140);e.setAttribute('opacity',1-k*k)},k=>k).then(()=>e.remove())}};
+const ready=(ph,t)=>{phase=ph;say(t);playing=true;lastTouch=Date.now()};
+const bounce=(q,ms=1200)=>calm?wait(ms):tween(ms,k=>q.setAttribute('transform',`translate(0 ${-13*Math.abs(Math.sin(k*9.42))})`),k=>k).then(()=>q.removeAttribute('transform'));
+const shakeHead=q=>calm?0:tween(600,k=>q.setAttribute('transform',`rotate(${8*Math.sin(k*18)*(1-k)})`),k=>k).then(()=>q.removeAttribute('transform'));
+const TICK='<circle r="13" fill="#35a853" stroke="#fff" stroke-width="3"/><path d="M-6 0L-2 5L6 -5" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>';
+
+/* everyone asleep at the end */
+const zed=()=>$('top').innerHTML=dark<1?'':[0,1,2].map(i=>`<text x="${W/2+20+i*26}" y="${(port?H-262:H-170)-i*17}" font-size="${20+i*5}" font-weight="800" font-family="'Baloo 2',sans-serif" fill="#fff">z</text>`).join('');
+const dim=()=>{$('dim').innerHTML=`<rect id="dr" width="${W}" height="${H}" fill="#12143f" opacity="${dark*.66}"/>`;if(phase=='end'){const gap=port?Math.min(77,W/5):118,s=port?.78:.95;$('nap').innerHTML=R.map((r,i)=>`<g transform="translate(${W/2+(i-2)*gap} ${port?H-(i%2?150:84):H-80}) scale(${s})"><ellipse cy="66" rx="38" ry="7" opacity=".2"/>${r.art?r.art():draw(r.k)}</g>`).join('');zed()}};
+async function bedtime(first,last){
+ playing=false;phase='end';dim();say(first);await wait(1800);await tween(3000,k=>{dark=k;$('dr').setAttribute('opacity',k*.66)});svg.classList.add('night');zed();
+ [523,440,392,440,349,392,330,262].forEach((f,i)=>note(f,1,i*.55,'sine',.12));await wait(4600);say(last);await wait(1400);$('again').hidden=false;
+}
+
+/* a hand shows what to do after a quiet spell; plan() gives where from and where to, or one place to tap */
+let hint;const hideHint=()=>{hint&&hint.remove();hint=null};
+setInterval(async()=>{if(!playing||hint||held.size||Date.now()-lastTouch<7000)return;const q=plan();if(!q)return;const[a,b]=q;
+ const h=hint=g(`<path d="M-7 0a7 7 0 0 1 14 0V22L24 27Q32 30 30 40L25 60H-4L-20 38Q-22 28 -7 34Z" fill="#fff" stroke="#17324d" stroke-width="4" stroke-linejoin="round"/>`,$('top'));
+ at(h,a.x,a.y);await wait(400);await tween(1500,k=>b?at(h,a.x+(b.x-a.x)*k,a.y+(b.y-a.y)*k):at(h,a.x,a.y,1-.18*Math.abs(Math.sin(k*9.42))));await wait(400);if(hint===h)hideHint();lastTouch=Date.now()-2000},500);
+
+$('play').addEventListener('click',()=>{try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();ac.resume()}catch(e){}
+ $('start').hidden=true;svg.classList.remove('idle');begin()});
+svg.classList.add('idle');
+const ag=$('again');let ht;
+const restart=()=>{ag.hidden=true;ag.classList.remove('hold');dark=0;round=0;phase='';svg.classList.remove('night');$('top').innerHTML=$('nap').innerHTML='';fresh();scene();begin()};
+ag.addEventListener('pointerdown',()=>{ag.classList.add('hold');ht=setTimeout(restart,2000)});
+for(const x of['pointerup','pointerleave','pointercancel'])ag.addEventListener(x,()=>{clearTimeout(ht);ag.classList.remove('hold')});
+ag.addEventListener('keydown',e=>{if(e.key=='Enter')restart()});
+for(const x of['contextmenu','gesturestart','dblclick'])document.addEventListener(x,e=>e.preventDefault());
+document.addEventListener('touchmove',e=>e.preventDefault(),{passive:false});
+addEventListener('resize',()=>scene());
+
+const rush=(d,f=900,to=500,v=.12)=>{if(!ac)return;const n=ac.sampleRate*d|0,b=ac.createBuffer(1,n,ac.sampleRate),c=b.getChannelData(0);for(let i=0;i<n;i++)c[i]=Math.random()*2-1;const s=ac.createBufferSource(),q=ac.createBiquadFilter(),a=ac.createGain(),t=ac.currentTime;s.buffer=b;q.type='bandpass';q.Q.value=.8;q.frequency.setValueAtTime(f,t);q.frequency.exponentialRampToValueAtTime(to,t+d);a.gain.setValueAtTime(.0001,t);a.gain.exponentialRampToValueAtTime(v,t+.12);a.gain.exponentialRampToValueAtTime(.0001,t+d);s.connect(q).connect(a).connect(ac.destination);s.start(t)};
+/* each flight: pilot, plane colours, who flies in, who flies out, where to. dd = double decker, prop = propeller */
+const R=[
+ {k:'bear',c:'#e3342b',d:'#b3221c',in:['cow','duck','sheep'],out:['pig','panda','rabbit'],to:'the beach'},
+ {k:'pig',c:'#2f78e0',d:'#1d54a6',prop:1,in:['frog','cat','lion'],out:['dog','elephant','duck'],to:'the snow'},
+ {k:'dog',c:'#ffb01f',d:'#d98700',dd:1,in:['rabbit','panda','pig'],out:['bear','frog','cat'],to:'the jungle'},
+ {k:'cat',c:'#35a853',d:'#23803d',prop:1,in:['elephant','sheep','bear'],out:['cow','lion','panda'],to:'the big city'},
+ {k:'panda',c:'#8a5bd6',d:'#6440a6',dd:1,in:['duck','dog','cow'],out:['sheep','rabbit','bear'],to:"Granny's house"}
+];
+const me=()=>R[round],nm=k=>A[k].n;
+
+/* ---------- a big plane, facing right: about 280 wide, wheels at y 54 ---------- */
+const WIN=[-44,-4,36];
+const rider=k=>k?`<g clip-path="url(#wc)"><g transform="translate(0 9) scale(.4)">${draw(k)}</g></g>`:'';
+const planeArt=r=>`<path d="M-104 -16L-134 -84H-100L-58 -28Z" fill="${r.c}"/><path d="M-112 -44L-122 -66H-106L-92 -44Z" fill="#fff" opacity=".55"/>
+ <g class="gear"><path d="M92 24V44M-22 26V44" stroke="#8b96a3" stroke-width="7"/><circle cx="92" cy="44" r="10" fill="#2b313c"/><circle cx="92" cy="44" r="4" fill="#dfe5ea"/><circle cx="-34" cy="43" r="11" fill="#2b313c"/><circle cx="-34" cy="43" r="4.500" fill="#dfe5ea"/><circle cx="-10" cy="43" r="11" fill="#2b313c"/><circle cx="-10" cy="43" r="4.500" fill="#dfe5ea"/></g>
+ ${r.dd?`<path d="M-70 -30Q-52 -66 -14 -66H54Q92 -66 108 -26Z" fill="#fff"/><path d="M78 -56Q98 -48 106 -30H78Z" fill="#cdeffc"/>${[-36,-8,20,48].map(x=>`<rect x="${x-9}" y="-56" width="18" height="17" rx="6" fill="#9fdcf3"/>`).join('')}`:''}
+ <path d="M-130 -20Q-70 -40 -20 -40H66Q122 -38 138 4Q130 32 84 34H-36Q-96 28 -130 -20Z" fill="#fff"/>
+ <path d="M-117 -5Q0 16 138 4Q130 32 84 34H-36Q-92 28 -117 -5Z" fill="${r.c}"/><path d="M-96 12Q-60 30 -24 30H92Q116 28 129 18Q116 34 84 34H-36Q-74 30 -96 12Z" fill="${r.d}"/>
+ <path d="M80 -30Q108 -24 122 -5H80Z" fill="#cdeffc"/><g clip-path="url(#pc)"><g transform="translate(97 -4) scale(.36)">${draw(r.k)}<path d="M-30 -40Q0 -72 30 -40L38 -34H-36Z" fill="#17324d"/><circle cy="-50" r="6" fill="#ffd23f"/></g></g><path d="M80 -30Q108 -24 122 -5H80Z" fill="none" stroke="#dfe5ea" stroke-width="4" stroke-linejoin="round"/>
+ ${WIN.map((x,i)=>`<g transform="translate(${x} -14)"><circle r="17" fill="#9fdcf3"/><g class="w${i}"></g><circle r="17" fill="none" stroke="#dfe5ea" stroke-width="4"/></g>`).join('')}
+ <g class="hold"><rect x="-92" y="2" width="36" height="24" rx="5" fill="#17324d"/><path class="flap" d="M-92 2H-56L-52 -13H-88Z" fill="${r.d}"/></g>
+ <path d="M-120 -18L-156 -34H-134L-92 -14Z" fill="${r.d}"/>
+ <path d="M-14 14H40L2 58H-34Z" fill="#dfe5ea"/><path d="M-22 44L-34 58H2L13 45Z" fill="${r.c}"/>
+ ${r.prop?`<ellipse cx="141" cy="3" rx="8" ry="11" fill="${r.d}"/><g transform="translate(148 3)"><g class="prop"><ellipse rx="5" ry="40" fill="#5b6675"/></g></g>`:`<rect x="-4" y="26" width="50" height="22" rx="11" fill="#fff"/><path d="M30 26H35Q46 26 46 37T35 48H30Z" fill="#5b6675"/>`}`;
+/* a little one, for the sky far away */
+const mini=(c,d)=>`<path d="M-34 -4L-44 -28H-32L-16 -8Z" fill="${d}"/><path d="M-44 -4Q-20 -13 0 -13H22Q42 -12 46 2Q42 11 26 11H-10Q-34 9 -44 -4Z" fill="#fff"/><path d="M-39 1Q0 6 46 2Q42 11 26 11H-10Q-32 9 -39 1Z" fill="${c}"/><path d="M-6 4H14L-2 24H-16Z" fill="${c}"/>${[-14,0,14].map(x=>`<circle cx="${x}" cy="-4" r="4" fill="#7cc3e6"/>`).join('')}`;
+const caseArt=(c,i)=>`<rect x="-50" y="-52" width="100" height="100" fill="transparent"/><path d="M-13 -24V-34Q-13 -40 -7 -40H7Q13 -40 13 -34V-24" fill="none" stroke="#48515e" stroke-width="6"/><rect x="-36" y="-25" width="72" height="52" rx="9" fill="${c}"/><path d="M-36 12H36V18Q36 27 27 27H-27Q-36 27 -36 18Z" fill="#000" opacity=".14"/><path d="M-21 -25V27M21 -25V27" stroke="#fff" stroke-width="5" opacity=".75"/>${['<path d="M0 -12L4 -3L13 -2L6 4L8 13L0 8L-8 13L-6 4L-13 -2L-4 -3Z" fill="#ffd23f"/>','<circle r="10" fill="#fff"/><circle r="5" fill="#ff7fb0"/>','<path d="M0 12Q-16 0 -9 -8Q-3 -12 0 -4Q3 -12 9 -8Q16 0 0 12Z" fill="#ff5a6e"/>'][i]}<circle cx="-22" cy="29" r="4" fill="#2b313c"/><circle cx="22" cy="29" r="4" fill="#2b313c"/>`;
+const CC=['#ff8d1f','#2fb1a8','#7a55c7'];
+
+/* ---------- scene ---------- */
+let G={},plane,bags=[],folk=[],seats=[],loaded=0,wavers=[],busyL=0,trafficOn=true;
+function scene(){
+ size();const c=W/2,s=port?1.14:1,ry=port?Math.round(H*.53):Math.round(H*.6);
+ G={ry,gate:{x:c-(port?2:20),y:ry-54*s,s},sky:{x:port?c:W*.3,y:port?H*.31:H*.27,s:port?.86:.74},folk:i=>port?{x:c+(i-1)*122,y:H-196,s:.95}:{x:c+(i-1)*190-34,y:H-92,s:.86},bag:i=>port?{x:c+(i-1)*122,y:H-78,s:1.08}:{x:c+(i-1)*190+44,y:H-72,s:.95}};
+ const tow=port?W-56:W-84;
+ $('bg').innerHTML=`<defs><linearGradient id="sk" x2="0" y2="1"><stop stop-color="#59b8ec"/><stop offset="1" stop-color="#dff5ff"/></linearGradient><clipPath id="wc"><circle r="16"/></clipPath><clipPath id="pc"><path d="M80 -36Q110 -28 122 -5H80Z"/></clipPath></defs><rect width="${W}" height="${ry}" fill="url(#sk)"/>
+ <circle cx="42" cy="${port?120:60}" r="26" fill="#ffd93b"/>${cloud(W*.2,ry*.42,.8,.9)}${cloud(W*.8,ry*.2,.9,.95)}
+ <path d="M0 ${ry-46}Q${W*.22} ${ry-96} ${W*.5} ${ry-50}T${W} ${ry-64}V${ry}H0Z" fill="#a5d98a"/>
+ <g transform="translate(${tow} ${ry-22})"><path d="M-13 0L-9 -104H9L13 0Z" fill="#fff6e4"/><path d="M3 -104H9L13 0H5Z" fill="#dccfb0"/><path d="M-32 -134H32L22 -104H-22Z" fill="#8fd6f7" stroke="#fff" stroke-width="5"/><path d="M-37 -134Q0 -156 37 -134Z" fill="#e3342b"/><path d="M0 -146V-170" stroke="#5b6675" stroke-width="4"/><circle cx="0" cy="-172" r="5" fill="#e3342b"/></g>
+ <g transform="translate(${port?92:128} ${ry-22})"><path d="M-104 0V-50Q0 -84 104 -50V0Z" fill="#fff"/><path d="M-108 -48Q0 -86 108 -48" fill="none" stroke="#e3342b" stroke-width="9" stroke-linecap="round"/>${[-76,-38,0,38,76].map(x=>`<rect x="${x-14}" y="-40" width="28" height="26" rx="4" fill="#8fd6f7"/>`).join('')}</g>
+ <rect y="${ry-24}" width="${W}" height="${H-ry+24}" fill="#7cc862"/><rect y="${ry-14}" width="${W}" height="42" fill="#5b6675"/><path d="M0 ${ry+18}H${W}" stroke="#fff" stroke-width="5" stroke-dasharray="34 24"/>
+ <rect y="${ry+28}" width="${W}" height="${H-ry-28}" fill="#cfd6dc"/><path d="${[...Array(Math.ceil(W/90)+1)].map((_,i)=>`M${i*90+20} ${ry+28}L${i*110-20} ${H}`).join('')}M0 ${ry+28+(H-ry)*.42}H${W}" stroke="#bcc5cd" stroke-width="3"/><rect y="${ry+26}" width="${W}" height="7" fill="#ffd23f"/>`;
+ place();dim();
+}
+function place(){
+ if(!plane)return;if(!plane.busy)set(plane,G[plane.at]);
+ folk.forEach(f=>{if(!f.busy)set(f,G.folk(f.i))});wavers.forEach((e,i)=>{const b=G.folk(i);at(e,b.x,b.y,b.s)});bags.forEach(b=>{if(!b.busy)set(b,G.bag(b.i))});
+}
+const win=(i,k)=>{seats[i]=k;plane.el.querySelector('.w'+i).innerHTML=rider(k)};
+const gear=on=>plane.el.querySelector('.gear').style.display=on?'':'none';
+const flap=on=>plane.el.querySelector('.hold').style.display=on?'':'none';
+function fresh(){
+ for(const i of['planeL','folkL','bagL','puff'])$(i).innerHTML='';folk=[];bags=[];wavers=[];loaded=0;held.clear();
+ const r=me();plane={el:g(`<rect x="-150" y="-90" width="310" height="160" fill="transparent"/><g class="b">${planeArt(r)}</g>`,$('planeL')),at:'sky',busy:false};
+ r.in.forEach((k,i)=>win(i,k));gear(false);flap(false);
+ plane.el.addEventListener('pointerdown',e=>{if(phase=='land'||phase=='go')grab(e,plane);else if(playing&&!held.size){touch();say('Plane!');bounce(plane.el.querySelector('.b'),700)}});
+ button(plane.el,'Plane',()=>{if(phase=='land')land();else if(phase=='go')takeoff();else if(phase=='load'){const b=bags.find(b=>!b.busy);b&&load(b)}});
+}
+
+/* ---------- little planes far away, coming and going ---------- */
+async function traffic(){
+ if(calm||busyL||!['load'].includes(phase)||document.hidden)return;busyL=1;const up=trafficOn=!trafficOn,q=[['#ff7fb0','#dd5288'],['#2fb1a8','#1d8780'],['#ffb01f','#d98700']][Math.random()*3|0],e=g(mini(...q),$('far')),y0=G.ry-70,y1=port?70:34;
+ await tween(6500,k=>at(e,-50+(W+100)*k,up?y0+(y1-y0)*k:y1+(y0-y1)*k,port?.62:.56,up?-9:7),k=>k);e.remove();busyL=0}
+setInterval(traffic,2600);
+
+const smoke=(x,y,n=5)=>{for(let i=0;i<(calm?2:n);i++){const e=g('<circle r="11" fill="#fff" opacity=".85"/>',$('puff'));tween(900,k=>{at(e,x-(20+i*15)*k,y-(8+i%3*9)*k,.5+1.3*k);e.setAttribute('opacity',.85*(1-k))},k=>k).then(()=>e.remove())}};
+const spin=setInterval(()=>{const p=plane&&plane.el.querySelector('.prop');if(p&&!calm&&plane.fast)p.setAttribute('transform',`scale(1 ${.25+.75*Math.abs(Math.sin(performance.now()/38))})`);else if(p)p.removeAttribute('transform')},40);
+const jet=(d,f,to,v)=>rush(d,f,to,v);
+const chime=()=>[784,659,523].forEach((f,i)=>note(f,.5,i*.22,'triangle',.13));
+const hop=async(el,a,b,ms,h)=>{note(420,.12,0,'sine',.1);await tween(ms,k=>at(el,a.x+(b.x-a.x)*k,a.y+(b.y-a.y)*k-h*Math.sin(k*3.14),a.s+(b.s-a.s)*k))};
+const seatAt=i=>({x:plane.x+WIN[i]*plane.s,y:plane.y-14*plane.s,s:.4*plane.s});
+
+/* ---------- one flight in and one flight out ---------- */
+async function begin(){
+ playing=false;phase='wait';chime();plane.fast=true;plane.busy=true;const p=G.sky;jet(1.6,500,900,.05);say('Look! A plane is coming!');
+ await tween(2300,k=>{const p=G.sky;set(plane,{x:-190+(p.x+190)*k,y:p.y-40+40*k,s:p.s})});plane.busy=false;plane.at='sky';float();ready('land','Swipe down to land the plane!');
+}
+/* it bobs in the air while it waits */
+async function float(){while(plane.at=='sky'&&(phase=='land'||phase=='wait')){await wait(60);if(!plane.busy&&!calm&&plane.at=='sky')at(plane.el,plane.x,plane.y+7*Math.sin(performance.now()/420),plane.s)}}
+const fly=(ms,f,e)=>tween(ms,k=>{const q=f(k);plane.x=q[0];plane.y=q[1];plane.s=q[2];at(plane.el,q[0],q[1],q[2],q[3]||0)},e);
+async function land(){
+ playing=false;phase='down';plane.busy=true;const{x,y,s}=plane;say('Down, down, down!');gear(true);jet(2.6,1100,420,.09);
+ await fly(1100,k=>[x+(W+190-x)*k,y+30*k,s,4],k=>k*k);
+ const r=G.gate;await fly(1500,k=>{const r=G.gate;return[-200+(r.x-90+200)*k,r.y-130*(1-k)**1.6,r.s,-7*(1-k*.6)]},k=>1-(1-k)**1.5);
+ rush(.35,2200,1500,.1);note(120,.2,0,'sine',.25,70);smoke(plane.x-30*r.s,G.ry);say('Bump! The plane has landed!');
+ const x1=plane.x;await fly(1100,k=>[x1+(G.gate.x-x1)*k,G.gate.y-(calm?0:7*Math.abs(Math.sin(k*9.42))*(1-k)),G.gate.s,-2.8*(1-Math.min(1,k*2))],k=>1-(1-k)**2);
+ plane.at='gate';plane.busy=false;plane.fast=false;place();cheer();await wait(1500);
+ say('Everybody off!');
+ for(let i=2;i>=0;i--){const k=seats[i],a=seatAt(i),e=g(draw(k),$('folkL'));win(i,'');const b={x:G.folk(i).x,y:G.folk(i).y,s:G.folk(i).s};off(e,a,b,i);await wait(520)}
+ await wait(2300);say('Bye bye!');await wait(900);board();
+}
+async function off(e,a,b,i){await hop(e,a,b,520,70);await wait(700+(2-i)*60);await walk(e,b,{x:-70-i*10,y:b.y,s:b.s},1500);e.remove()}
+const walk=(e,a,b,ms)=>tween(ms,k=>at(e,a.x+(b.x-a.x)*k,a.y-(calm?0:9*Math.abs(Math.sin(k*15.7))),b.s,calm?0:4*Math.sin(k*15.7)),k=>k);
+async function board(){
+ phase='wait';flap(true);
+ folk=me().out.map((k,i)=>{const o={k,i,busy:true,el:g(`<rect x="-46" y="-76" width="92" height="148" fill="transparent"/><g class="b">${draw(k)}</g>`,$('folkL'))};o.el.addEventListener('pointerdown',()=>{if(playing&&!held.size){touch();say(`${nm(k)}! ${A[k].z}`);bounce(o.el.querySelector('.b'),700)}});return o});
+ bags=me().out.map((k,i)=>{const o={k,i,busy:true,el:g(caseArt(CC[(i+round)%3],(i+round)%3),$('bagL'))};button(o.el,'Suitcase',()=>load(o));o.el.addEventListener('pointerdown',e=>{if(phase=='load')grab(e,o)});return o});
+ await Promise.all(folk.map((o,i)=>{const b=G.folk(i),c=G.bag(i),d=W+120+i*30;tween(1500+i*150,k=>set(bags[i],{x:c.x+(d-b.x)*(1-k),y:c.y,s:c.s}),k=>k);return walk(o.el,{x:b.x+d-b.x,y:b.y,s:b.s},b,1500+i*150)}));
+ await wait(200);folk.forEach(o=>o.busy=false);bags.forEach(o=>o.busy=false);place();ready('load','Put the suitcases on the plane!');
+}
+const onPlane=o=>Math.abs(o.x-plane.x)<175*plane.s&&o.y<G.ry+44;
+async function dropped(o,tap){
+ o.busy=false;
+ if(o===plane){const p=G[plane.at];if(phase=='land'&&(tap||o.y>p.y+22))return land();if(phase=='go'&&(tap||o.y<p.y-22))return takeoff();return glide(o,()=>G[plane.at],250)}
+ if(!playing||phase!='load')return glide(o,()=>G.bag(o.i));
+ if(onPlane(o))return load(o);if(tap)say('Suitcase!');glide(o,()=>G.bag(o.i))}
+async function load(o){
+ if(o.in)return;o.in=o.busy=true;loaded++;const n=loaded,f=folk[o.i],last=n==3;if(last)playing=false;
+ say(['One suitcase!','Two suitcases!','Three suitcases!'][n-1]);note(520+n*90,.18);note(780+n*90,.25,.09);
+ await glide(o,()=>({x:plane.x-74*plane.s,y:plane.y+12*plane.s,s:.34}),340,30);o.el.remove();note(150,.1,0,'sine',.2,100);
+ f.busy=true;await hop(f.el,f,seatAt(o.i),560,60);f.el.remove();win(o.i,f.k);bounce(plane.el.querySelector('.b'),500);
+ if(last){await wait(700);flap(false);note(200,.12,0,'sine',.2,120);
+  /* the ones who flew in come back to wave goodbye */
+  wavers=me().in.map((k,i)=>{const e=g(`<g class="b">${draw(k)}</g>`,$('folkL')),b=G.folk(i);walk(e,{x:-80-(2-i)*30,y:b.y,s:b.s},b,1300);return e});
+  plane.fast=true;chime();ready('go','Ready for take-off! Swipe up!')}
+}
+async function takeoff(){
+ playing=false;phase='up';plane.busy=true;const{s}=G.gate;say('Up, up and away!');wavers.forEach(e=>bounce(e.querySelector('.b'),3200));jet(3.4,380,1500,.13);if(plane.y<G.gate.y-1){const{x,y}=plane;await fly(200,k=>[x+(G.gate.x-x)*k,y+(G.gate.y-y)*k,s])}
+ const x0=G.gate.x;await fly(700,k=>[x0-34*k,G.gate.y,s,0]);smoke(plane.x-120*s,G.ry,7);
+ const x1=plane.x;setTimeout(()=>{if(phase=='up')gear(false)},1500);
+ await fly(2900,k=>{const u=Math.max(0,(k-.16)/.62);return[x1+(W+230-x1)*k,G.gate.y-(G.gate.y-(port?H*.2:50))*Math.min(1.3,u)**1.15,s,-19*Math.min(1,u*3)]},k=>k**1.6);wavers.forEach((e,i)=>walk(e,G.folk(i),{x:-70,y:G.folk(i).y,s:G.folk(i).s},2200).then(()=>e.remove()));wavers=[];
+ /* and there it goes, small and far away */
+ const r=me(),e=g(`<path d="M-60 0H-190" stroke="#fff" stroke-width="7" stroke-linecap="round" stroke-dasharray="22 12" opacity=".8"/>${mini(r.c,r.d)}`,$('far'));plane.el.style.display='none';
+ const yy=port?H*.2:H*.2;const go=tween(3600,k=>at(e,W+60-(W+260)*k,yy-26*k,port?.7:.6,0),k=>k);e.innerHTML=`<g transform="scale(-1 1)">${e.innerHTML}</g>`;
+ say(`Bye bye, plane! Off to ${r.to}!`);cheer();stars(W/2,yy+40,8);await go;e.remove();
+ if(round==R.length-1){folk=[];$('planeL').innerHTML='';plane=null;return bedtime('What a busy airport! Time for bed.','Night night, little pilot.')}
+ round++;fresh();scene();set(plane,{x:-400,y:0,s:1});begin();
+}
+const plan=()=>{if(phase=='load'){const b=bags.find(b=>!b.in);return b&&[b,{x:plane.x-60,y:plane.y+10}]}if(phase=='land')return[{x:plane.x,y:plane.y},{x:plane.x,y:plane.y+150}];if(phase=='go')return[{x:plane.x,y:plane.y},{x:plane.x,y:plane.y-170}]};
+size();fresh();scene();
+}
+</script></body></html>
